@@ -971,6 +971,13 @@ struct domain *domain_create(domid_t domid,
     memcpy(d->handle, config->handle, sizeof(d->handle));
 
 #ifdef CONFIG_HAS_PIRQ
+    if ( !is_hardware_domain(d) && (config->flags & XEN_DOMCTL_CDF_vpci) &&
+         !IS_ENABLED(CONFIG_HAS_VPCI_GUEST_SUPPORT) )
+    {
+        err = -EINVAL;
+        goto fail;
+    }
+
     if ( !is_hardware_domain(d) )
         d->nr_pirqs = nr_static_irqs + extra_domU_irqs;
     else
