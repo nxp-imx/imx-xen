@@ -623,6 +623,7 @@ int arch_sanitise_domain_config(struct xen_domctl_createdomain *config)
     bool hvm = config->flags & XEN_DOMCTL_CDF_hvm;
     bool hap = config->flags & XEN_DOMCTL_CDF_hap;
     bool nested_virt = config->flags & XEN_DOMCTL_CDF_nested_virt;
+    bool vpci = config->flags & XEN_DOMCTL_CDF_vpci;
     unsigned int max_vcpus;
     unsigned int altp2m_mode = MASK_EXTR(config->altp2m.opts,
                                          XEN_DOMCTL_ALTP2M_mode_mask);
@@ -758,6 +759,12 @@ int arch_sanitise_domain_config(struct xen_domctl_createdomain *config)
         return -EINVAL;
     }
 
+    if ( vpci && !hvm )
+    {
+        dprintk(XENLOG_INFO, "vPCI requested for non-HVM guest\n");
+        return -EINVAL;
+    }
+
     return 0;
 }
 
@@ -772,7 +779,8 @@ int arch_sanitise_domain_config(struct xen_domctl_createdomain *config)
  * symbols, to take build-time config options (e.g. CONFIG_HVM) into account
  * for short-circuited emulations.
  */
-static bool emulation_flags_ok(const struct domain *d, uint32_t emflags)
+static bool emulation_flags_ok(const struct domain *d, unsigned int emflags,
+                               unsigned int cdf)
 {
     enum {
         CAP_PV          = BIT(0, U),
@@ -823,6 +831,25 @@ static bool emulation_flags_ok(const struct domain *d, uint32_t emflags)
     /* This doesn't catch !CONFIG_HVM case but it is better than nothing */
     BUILD_BUG_ON(X86_EMU_ALL != XEN_X86_EMU_ALL);
 #endif
+
+    if ( is_hvm_domain(d) )
+    {
+        if ( is_hardware_domain(d) &&
+             (!(cdf & XEN_DOMCTL_CDF_vpci) ||
+              emflags != (X86_EMU_LAPIC | X86_EMU_IOAPIC)) )
+            return false;
+        if ( !is_hardware_domain(d) &&
+             /* HVM PIRQ feature is user-selectable. */
+             (emflags & ~X86_EMU_USE_PIRQ) !=
+             (X86_EMU_ALL & ~(X86_EMU_USE_PIRQ)) &&
+             emflags != X86_EMU_LAPIC )
+            return false;
+    }
+    else if ( emflags != 0 && emflags != X86_EMU_PIT )
+    {
+        /* PV or classic PVH. */
+        return false;
+    }
 
     for ( i = 0; i < ARRAY_SIZE(configs); i++ )
         if ( (caps & configs[i].caps) == caps &&
@@ -882,7 +909,7 @@ int arch_domain_create(struct domain *d,
         return -EINVAL;
     }
 
-    if ( !emulation_flags_ok(d, emflags) )
+    if ( !emulation_flags_ok(d, emflags, config->flags) )
     {
         printk(XENLOG_G_ERR
                "%pd: will not create %s %sdomain with emulators: %#x\n",
