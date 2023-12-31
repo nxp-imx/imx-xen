@@ -5,9 +5,9 @@ CC         = $(CROSS_COMPILE)clang
 CXX        = $(CROSS_COMPILE)clang++
 LD_LTO     = $(CROSS_COMPILE)llvm-ld
 else
-CC         = $(CROSS_COMPILE)gcc
-CXX        = $(CROSS_COMPILE)g++
-LD_LTO     = $(CROSS_COMPILE)ld
+CC         ?= $(CROSS_COMPILE)gcc
+CXX        ?= $(CROSS_COMPILE)g++
+LD_LTO     ?= $(CROSS_COMPILE)ld
 endif
 CPP        = $(CC) -E
 ADDR2LINE  = $(CROSS_COMPILE)addr2line
