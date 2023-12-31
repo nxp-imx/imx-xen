@@ -13,6 +13,8 @@ OBJS-y   += xs.o
 
 LIBHEADER = xenstore.h xenstore_lib.h
 
+NO_HEADERS_CHK := y
+
 include ../libs.mk
 
 # Include configure output (config.h)
