@@ -27,30 +27,29 @@
 
 static uint64_t alloc_virtio_mmio_base(libxl__gc *gc, uint64_t *virtio_mmio_base)
 {
-    uint64_t base = *virtio_mmio_base;
+    uint64_t base = *virtio_mmio_base - VIRTIO_MMIO_DEV_SIZE;
 
-    /* Make sure we have enough reserved resources */
-    if (base + VIRTIO_MMIO_DEV_SIZE >
-        GUEST_VIRTIO_MMIO_BASE + GUEST_VIRTIO_MMIO_SIZE) {
+    if (base < GUEST_VIRTIO_MMIO_BASE) {
         LOG(ERROR, "Ran out of reserved range for Virtio MMIO BASE 0x%"PRIx64"\n",
             base);
         return 0;
     }
-    *virtio_mmio_base += VIRTIO_MMIO_DEV_SIZE;
+
+    *virtio_mmio_base = base;
 
     return base;
 }
 
 static uint32_t alloc_virtio_mmio_irq(libxl__gc *gc, uint32_t *virtio_mmio_irq)
 {
-    uint32_t irq = *virtio_mmio_irq;
+    uint32_t irq = *virtio_mmio_irq - 1;
 
-    /* Make sure we have enough reserved resources */
-    if (irq > GUEST_VIRTIO_MMIO_SPI_LAST) {
+    if (irq < GUEST_VIRTIO_MMIO_SPI_FIRST) {
         LOG(ERROR, "Ran out of reserved range for Virtio MMIO IRQ %u\n", irq);
         return 0;
     }
-    (*virtio_mmio_irq)++;
+
+    *virtio_mmio_irq = irq;
 
     return irq;
 }
@@ -180,8 +179,9 @@ int libxl__arch_domain_prepare_config(libxl__gc *gc,
     bool vuart_enabled = false, virtio_mmio_enabled = false;
     unsigned int num_virtio_pci_hosts = 0;
     libxl_virtio_pci_host virtio_pci_hosts[VIRTIO_PCI_MAX_HOSTS] = {0};
-    uint64_t virtio_mmio_base = GUEST_VIRTIO_MMIO_BASE;
-    uint32_t virtio_mmio_irq = GUEST_VIRTIO_MMIO_SPI_FIRST;
+    uint64_t virtio_mmio_base = GUEST_VIRTIO_MMIO_BASE + VIRTIO_MMIO_DEV_SIZE *
+        (GUEST_VIRTIO_MMIO_SPI_LAST - GUEST_VIRTIO_MMIO_SPI_FIRST);
+    uint32_t virtio_mmio_irq = GUEST_VIRTIO_MMIO_SPI_LAST;
     int rc;
 
     /*
@@ -252,15 +252,15 @@ int libxl__arch_domain_prepare_config(libxl__gc *gc,
      * present, make sure that we allocate enough SPIs for them.
      * The resulting "nr_spis" needs to cover the highest possible SPI.
      */
-    if (virtio_mmio_irq != GUEST_VIRTIO_MMIO_SPI_FIRST) {
+    if (virtio_mmio_irq != GUEST_VIRTIO_MMIO_SPI_LAST) {
         virtio_mmio_enabled = true;
 
         /*
          * Assumes that "virtio_mmio_irq" is the highest allocated irq, which is
          * updated from alloc_virtio_mmio_irq() currently.
          */
-        virtio_mmio_irq_last = virtio_mmio_irq - 1;
-        nr_spis = max(nr_spis, virtio_mmio_irq_last - 32 + 1);
+        virtio_mmio_irq_last = virtio_mmio_irq;
+        nr_spis = max(nr_spis, GUEST_VIRTIO_MMIO_SPI_LAST - virtio_mmio_irq_last);
     }
 
     if (num_virtio_pci_hosts) {
