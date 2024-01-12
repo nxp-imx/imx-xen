@@ -310,6 +310,7 @@ static void *its_map_cbaser(struct host_its *its)
     writeq_relaxed(reg, cbasereg);
     reg = readq_relaxed(cbasereg);
 
+    reg &= ~GITS_BASER_SHAREABILITY_MASK;
     /* If the ITS dropped shareability, drop cacheability as well. */
     if ( (reg & GITS_BASER_SHAREABILITY_MASK) == 0 )
     {
@@ -367,6 +368,8 @@ retry:
         return -ERANGE;
     }
 
+    clean_and_invalidate_dcache_va_range(buffer, table_size);
+
     reg  = attr;
     reg |= (pagesz << GITS_BASER_PAGE_SIZE_SHIFT);
     reg |= (table_size >> BASER_PAGE_BITS(pagesz)) - 1;
@@ -378,6 +381,7 @@ retry:
     writeq_relaxed(reg, basereg);
     regc = readq_relaxed(basereg);
 
+    regc &= ~GIC_BASER_NonShareable;
     /* The host didn't like our attributes, just use what it returned. */
     if ( (regc & BASER_ATTR_MASK) != attr )
     {
