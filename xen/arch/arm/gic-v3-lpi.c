@@ -284,6 +284,7 @@ static int gicv3_lpi_set_pendtable(void __iomem *rdist_base)
     writeq_relaxed(val, rdist_base + GICR_PENDBASER);
     val = readq_relaxed(rdist_base + GICR_PENDBASER);
 
+    val &= ~GICR_PENDBASER_SHAREABILITY_MASK;
     /* If the hardware reports non-shareable, drop cacheability as well. */
     if ( !(val & GICR_PENDBASER_SHAREABILITY_MASK) )
     {
@@ -343,6 +344,7 @@ static int gicv3_lpi_set_proptable(void __iomem * rdist_base)
     writeq_relaxed(reg, rdist_base + GICR_PROPBASER);
     reg = readq_relaxed(rdist_base + GICR_PROPBASER);
 
+    reg &= ~GICR_PROPBASER_SHAREABILITY_MASK;
     /* If we can't do shareable, we have to drop cacheability as well. */
     if ( !(reg & GICR_PROPBASER_SHAREABILITY_MASK) )
     {
