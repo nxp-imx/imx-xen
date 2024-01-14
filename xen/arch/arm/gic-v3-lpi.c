@@ -368,7 +368,10 @@ int gicv3_lpi_init_rdist(void __iomem * rdist_base)
     /* Make sure LPIs are disabled before setting up the tables. */
     reg = readl_relaxed(rdist_base + GICR_CTLR);
     if ( reg & GICR_CTLR_ENABLE_LPIS )
+    {
+        printk(XENLOG_ERR "Boot with LPIs enabled, memory maybe corrupted\n");
         return -EBUSY;
+    }
 
     ret = gicv3_lpi_set_pendtable(rdist_base);
     if ( ret )
