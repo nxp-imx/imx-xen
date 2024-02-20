@@ -1674,11 +1674,13 @@ static void domcreate_launch_dm(libxl__egc *egc, libxl__multidev *multidev,
     libxl__domain_create_state *dcs = CONTAINER_OF(multidev, *dcs, multidev);
     STATE_AO_GC(dcs->ao);
     int i;
+    libxl_ctx *ctx = CTX;
 
     /* convenience aliases */
     const uint32_t domid = dcs->guest_domid;
     libxl_domain_config *const d_config = dcs->guest_config;
     libxl__domain_build_state *const state = &dcs->build_state;
+    char *dm_path;
 
     if (ret) {
         LOGD(ERROR, domid, "unable to add disk devices");
@@ -1770,6 +1772,9 @@ static void domcreate_launch_dm(libxl__egc *egc, libxl__multidev *multidev,
      * This should be done before spawning device model, but after
      * the creation of "device-model" directory in Xenstore.
      */
+    dm_path = GCSPRINTF("/local/domain/%d/device-model", LIBXL_TOOLSTACK_DOMID);
+    xs_mkdir(ctx->xsh, XBT_NULL, dm_path);
+
     for (i = 0; i < d_config->b_info.num_virtio_pci_hosts; i++) {
         libxl_virtio_pci_host *host = &d_config->b_info.virtio_pci_hosts[i];
 
