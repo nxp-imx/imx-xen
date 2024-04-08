@@ -9,6 +9,9 @@ XEN_CONFIGS += xlexample.hvm
 XEN_CONFIGS += xlexample.pvlinux
 XEN_CONFIGS += xlexample.pvhlinux
 XEN_CONFIGS += xl.conf
+XEN_CONFIGS += imx95.conf
+XEN_CONFIGS += display.conf
+XEN_CONFIGS += disk-pci.conf
 XEN_CONFIGS += cpupool
 
 .PHONY: all
