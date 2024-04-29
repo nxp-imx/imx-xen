@@ -17,6 +17,7 @@
 
 static const char * const imx8qm_dt_compat[] __initconst =
 {
+    "fsl,imx95",
     "fsl,imx8qm",
     "fsl,imx8qxp",
     NULL
@@ -30,6 +31,8 @@ static const char * const imx8qm_dt_compat[] __initconst =
 
 #define IMX_SIP_F_CPUFREQ        0x1
 #define IMX_SIP_F_TIME           0x2
+#define IMX_SIP_F_SRC            0x5
+#define IMX_SIP_F_GET_SOC_INFO   0x6
 #define IMX_SIP_F_WAKEUP_SRC     0x9
 #define IMX_SIP_F_OTP_WRITE      0xB
 
@@ -93,6 +96,12 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
         if ( imx8qm_is_sip_time_call_ok(subfunction_id) )
             goto allow_call;
         return false;
+    case IMX_SIP_FID(IMX_SIP_F_SRC):
+        /* Remote processors */
+        goto allow_call;
+    case IMX_SIP_FID(IMX_SIP_F_GET_SOC_INFO):
+        /* Get SOC Name, revision */
+        goto allow_call;
     /* Xen doesn't have suspend support */
     case IMX_SIP_FID(IMX_SIP_F_WAKEUP_SRC):
         return false;
