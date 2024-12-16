@@ -1340,7 +1340,7 @@ static int libxl__build_device_model_args_new(libxl__gc *gc,
         /*
          * Ensure that by default no vnc server is created.
          */
-        flexarray_append_pair(dm_args, "-vnc", "none");
+        //flexarray_append_pair(dm_args, "-vnc", "none");
     }
 
     /*
