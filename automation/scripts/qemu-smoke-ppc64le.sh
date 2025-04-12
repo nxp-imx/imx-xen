@@ -1,28 +1,27 @@
 #!/bin/bash
 
-set -ex
+set -ex -o pipefail
+
+serial_log="$(pwd)/smoke.serial"
 
 # machine type from first arg passed directly to qemu -M
 machine=$1
 
 # Run the test
-rm -f smoke.serial
-set +e
+rm -f ${serial_log}
 
-touch smoke.serial
-
-timeout -k 1 20 \
-binaries/qemu-system-ppc64 \
-    -bios binaries/skiboot.lid \
+export TEST_CMD="qemu-system-ppc64 \
+    -bios skiboot.lid \
     -M $machine \
     -m 2g \
     -smp 1 \
     -vga none \
     -monitor none \
     -nographic \
-    -serial file:smoke.serial \
-    -kernel binaries/xen
+    -serial stdio \
+    -kernel binaries/xen"
 
-set -e
-(grep -q "Hello, ppc64le!" smoke.serial) || exit 1
-exit 0
+export TEST_LOG="${serial_log}"
+export PASSED="Hello, ppc64le!"
+
+./automation/scripts/console.exp | sed 's/\r\+$//'

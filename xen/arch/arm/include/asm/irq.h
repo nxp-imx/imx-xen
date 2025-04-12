@@ -56,7 +56,7 @@ extern const unsigned int nr_irqs;
 struct irq_desc;
 struct irqaction;
 
-struct irq_desc *__irq_to_desc(int irq);
+struct irq_desc *__irq_to_desc(unsigned int irq);
 
 #define irq_to_desc(irq)    __irq_to_desc(irq)
 
@@ -97,6 +97,9 @@ void irq_set_affinity(struct irq_desc *desc, const cpumask_t *mask);
  * set by the domain.
  */
 bool irq_type_set_by_domain(const struct domain *d);
+
+void irq_end_none(struct irq_desc *irq);
+#define irq_end_none irq_end_none
 
 #endif /* _ASM_HW_IRQ_H */
 /*

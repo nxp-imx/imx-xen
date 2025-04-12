@@ -25,12 +25,13 @@ typedef int vpci_register_init_t(struct pci_dev *dev);
  * Maximum number of devices supported by the virtual bus topology:
  * each PCI bus supports 32 devices/slots at max or up to 256 when
  * there are multi-function ones which are not yet supported.
+ * This limit implies only segment 0, bus 0 is supported.
  */
 #define VPCI_MAX_VIRT_DEV       (PCI_SLOT(~0) + 1)
 
 #define REGISTER_VPCI_INIT(x, p)                \
   static vpci_register_init_t *const x##_entry  \
-               __used_section(".data.vpci." p) = x
+               __used_section(".data.vpci." p) = (x)
 
 /* Assign vPCI to device by adding handlers. */
 int __must_check vpci_assign_device(struct pci_dev *pdev);
