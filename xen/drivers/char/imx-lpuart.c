@@ -36,6 +36,8 @@ static struct imx_lpuart {
     struct vuart_info vuart;
 } imx8_com;
 
+static uint32_t bd;
+
 static void imx_lpuart_interrupt(int irq, void *data)
 {
     struct serial_port *port = data;
@@ -54,27 +56,63 @@ static void imx_lpuart_interrupt(int irq, void *data)
     imx_lpuart_write(uart, UARTSTAT, sts);
 }
 
-static void __init imx_lpuart_init_preirq(struct serial_port *port)
+static void imx_lpuart_hw_disable(struct serial_port *port)
 {
     struct imx_lpuart *uart = port->uart;
-    uint32_t ctrl, old_ctrl, bd;
+    uint32_t temp;
 
-    old_ctrl = imx_lpuart_read(uart, UARTCTRL);
-    ctrl = (old_ctrl & ~UARTCTRL_M) | UARTCTRL_TE | UARTCTRL_RE;
-    bd = imx_lpuart_read(uart, UARTBAUD);
+    temp = imx_lpuart_read(uart, UARTCTRL);
+    temp &= ~(UARTCTRL_TIE | UARTCTRL_TCIE | UARTCTRL_TE |
+              UARTCTRL_RIE | UARTCTRL_RE | UARTCTRL_ILIE | UARTCTRL_M |
+              UARTCTRL_SBK);
+    imx_lpuart_write(uart, UARTCTRL, temp);
+}
+
+static void imx_lpuart_setup_watermark_enable(struct serial_port *port)
+{
+    struct imx_lpuart *uart = port->uart;
+    uint32_t temp;
+
+    if (!bd)
+	bd = imx_lpuart_read(uart, UARTBAUD);
 
     while ( !(imx_lpuart_read(uart, UARTSTAT) & UARTSTAT_TC) )
 	    cpu_relax();
 
-    /* Disable transmit and receive */
-    imx_lpuart_write(uart, UARTCTRL, old_ctrl & ~(UARTCTRL_TE | UARTCTRL_RE));
+    imx_lpuart_hw_disable(port);
+
+    /* enable FIFO mode */
+    temp = imx_lpuart_read(uart, UARTFIFO);
+    temp |= UARTFIFO_TXFE | UARTFIFO_RXFE;
+    temp |= UARTFIFO_TXFLUSH | UARTFIFO_RXFLUSH;
+    temp |= 0x3 << UARTFIFO_RXIDEN_OFF;
+    imx_lpuart_write(uart, UARTFIFO, temp);
+
+    /* set the watermark */
+    temp = (0x1 << UARTWATER_RXWATER_OFF) | (0x0 << UARTWATER_TXWATER_OFF);
+    imx_lpuart_write(uart, UARTWATER, temp);
 
     /* Reuse firmware baudrate settings, only disable DMA here */
     bd &= ~(UARTBAUD_TDMAE | UARTBAUD_RDMAE);
 
     imx_lpuart_write(uart, UARTMODIR, 0);
     imx_lpuart_write(uart, UARTBAUD, bd);
-    imx_lpuart_write(uart, UARTCTRL, ctrl);
+
+    temp = imx_lpuart_read(uart, UARTCTRL);
+    temp |= UARTCTRL_RE | UARTCTRL_TE;
+    temp |= 0x7 << UARTCTRL_IDLECFG_OFF;
+    imx_lpuart_write(uart, UARTCTRL, temp);
+}
+
+static void __init imx_lpuart_init_preirq(struct serial_port *port)
+{
+    struct imx_lpuart *uart = port->uart;
+
+    while ( !(imx_lpuart_read(uart, UARTSTAT) & UARTSTAT_TC) )
+	    cpu_relax();
+
+    /* Disable transmit and receive */
+    imx_lpuart_setup_watermark_enable(port);
 }
 
 static void __init imx_lpuart_init_postirq(struct serial_port *port)

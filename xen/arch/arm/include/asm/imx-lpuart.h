@@ -48,9 +48,19 @@
 #define UARTCTRL_ILIE     BIT(20, UL)
 #define UARTCTRL_TE       BIT(19, UL)
 #define UARTCTRL_RE       BIT(18, UL)
+#define UARTCTRL_SBK      BIT(16, UL)
 #define UARTCTRL_M        BIT(4, UL)
+#define UARTCTRL_IDLECFG_OFF  8
+
+#define UARTFIFO_TXFLUSH        BIT(15, UL)
+#define UARTFIFO_RXFLUSH        BIT(14, UL)
+#define UARTFIFO_RXIDEN_OFF     10
+#define UARTFIFO_TXFE           BIT(7, UL)
+#define UARTFIFO_RXFE           BIT(3, UL)
 
 #define UARTWATER_RXCNT_OFF     24
+#define UARTWATER_RXWATER_OFF   16
+#define UARTWATER_TXWATER_OFF   0
 
 #endif /* __ASM_ARM_IMX_LPUART_H__ */
 
