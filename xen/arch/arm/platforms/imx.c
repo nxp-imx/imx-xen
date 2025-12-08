@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * xen/arch/arm/platforms/imx8qm.c
+ * xen/arch/arm/platforms/imx.c
  *
- * i.MX 8QM setup
+ * i.MX setup
  *
  * Copyright (c) 2016 Freescale Inc.
  * Copyright 2018-2019 NXP
@@ -15,7 +15,7 @@
 #include <asm/platform.h>
 #include <asm/smccc.h>
 
-static const char * const imx8qm_dt_compat[] __initconst =
+static const char * const imx_dt_compat[] __initconst =
 {
     "fsl,imx8qm",
     "fsl,imx8qxp",
@@ -42,7 +42,7 @@ static const char * const imx8qm_dt_compat[] __initconst =
 #define IMX_SIP_TIME_SF_WDOG_GET_STAT    0x06
 #define IMX_SIP_TIME_SF_WDOG_SET_PRETIME 0x07
 
-static bool imx8qm_is_sip_time_call_ok(uint32_t subfunction_id)
+static bool imx_is_sip_time_call_ok(uint32_t subfunction_id)
 {
     switch ( subfunction_id )
     {
@@ -57,13 +57,13 @@ static bool imx8qm_is_sip_time_call_ok(uint32_t subfunction_id)
     case IMX_SIP_TIME_SF_WDOG_SET_PRETIME:
         return true;
     default:
-        gprintk(XENLOG_WARNING, "imx8qm: smc: time: Unknown subfunction id %x\n",
+        gprintk(XENLOG_WARNING, "imx: smc: time: Unknown subfunction id %x\n",
                 subfunction_id);
         return false;
     }
 }
 
-static bool imx8qm_smc(struct cpu_user_regs *regs)
+static bool imx_smc(struct cpu_user_regs *regs)
 {
     uint32_t function_id = get_user_reg(regs, 0);
     uint32_t subfunction_id = get_user_reg(regs, 1);
@@ -72,7 +72,7 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
     if ( !cpus_have_const_cap(ARM_SMCCC_1_1) )
     {
         printk_once(XENLOG_WARNING
-                    "imx8qm: smc: no SMCCC 1.1 support. Disabling firmware calls\n");
+                    "imx: smc: no SMCCC 1.1 support. Disabling firmware calls\n");
 
         return false;
     }
@@ -80,7 +80,7 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
     /* Only hardware domain may use the SIP calls */
     if ( !is_hardware_domain(current->domain) )
     {
-        gprintk(XENLOG_WARNING, "imx8qm: smc: No access\n");
+        gprintk(XENLOG_WARNING, "imx: smc: No access\n");
         return false;
     }
 
@@ -90,7 +90,7 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
         /* Hardware domain can't take any informed decision here */
         return false;
     case IMX_SIP_FID(IMX_SIP_F_TIME):
-        if ( imx8qm_is_sip_time_call_ok(subfunction_id) )
+        if ( imx_is_sip_time_call_ok(subfunction_id) )
             goto allow_call;
         return false;
     /* Xen doesn't have suspend support */
@@ -100,7 +100,7 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
         /* subfunction_id is the fuse number, no sensible check possible */
         goto allow_call;
     default:
-        gprintk(XENLOG_WARNING, "imx8qm: smc: Unknown function id %x\n",
+        gprintk(XENLOG_WARNING, "imx: smc: Unknown function id %x\n",
                 function_id);
         return false;
     }
@@ -124,9 +124,9 @@ static bool imx8qm_smc(struct cpu_user_regs *regs)
     return true;
 }
 
-PLATFORM_START(imx8qm, "i.MX 8Q{M,XP}")
-    .compatible = imx8qm_dt_compat,
-    .smc = imx8qm_smc,
+PLATFORM_START(imx, "i.MX")
+    .compatible = imx_dt_compat,
+    .smc = imx_smc,
 PLATFORM_END
 
 /*
