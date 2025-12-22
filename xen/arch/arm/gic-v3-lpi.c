@@ -8,6 +8,7 @@
  */
 
 #include <xen/cpu.h>
+#include <xen/delay.h>
 #include <xen/lib.h>
 #include <xen/mm.h>
 #include <xen/param.h>
@@ -363,8 +364,10 @@ static int gicv3_lpi_set_proptable(void __iomem * rdist_base)
     return 0;
 }
 
+#define USEC_PER_SEC    1000000UL
 int gicv3_lpi_init_rdist(void __iomem * rdist_base)
 {
+    uint64_t timeout = USEC_PER_SEC;
     uint32_t reg;
     int ret;
 
@@ -377,7 +380,36 @@ int gicv3_lpi_init_rdist(void __iomem * rdist_base)
     if ( reg & GICR_CTLR_ENABLE_LPIS )
     {
         printk(XENLOG_ERR "Boot with LPIs enabled, memory maybe corrupted\n");
-        return -EBUSY;
+        reg &= ~GICR_CTLR_ENABLE_LPIS;
+        writel_relaxed(reg, rdist_base + GICR_CTLR);
+
+        /* Make sure any change to GICR_CTLR is observable by the GIC */
+        dsb(sy);
+
+        /*
+         * Software must observe RWP==0 after clearing GICR_CTLR.EnableLPIs
+         * from 1 to 0 before programming GICR_PEND{PROP}BASER registers.
+         * Error out if we time out waiting for RWP to clear.
+         */
+        while ( readl_relaxed(rdist_base + GICR_CTLR) & GICR_CTLR_RWP ) {
+           if ( !timeout ) {
+               printk(XENLOG_ERR "CPU%d: Timeout while disabling LPIs\n",
+                      smp_processor_id());
+               return -ETIMEDOUT;
+            }
+            udelay(1);
+            timeout--;
+        }
+
+        /*
+         * After it has been written to 1, it is IMPLEMENTATION
+         * DEFINED whether GICR_CTLR.EnableLPI becomes RES1 or can be
+         * cleared to 0. Error out if clearing the bit failed.
+         */
+        if (readl_relaxed(rdist_base + GICR_CTLR) & GICR_CTLR_ENABLE_LPIS) {
+                printk(XENLOG_ERR "CPU%d: Failed to disable LPIs\n", smp_processor_id());
+                return -EBUSY;
+        }
     }
 
     ret = gicv3_lpi_set_pendtable(rdist_base);
