@@ -1,0 +1,111 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-01-26T02:14:23Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.26"
+  },
+  "name": "imx-xen-LF_6.18.2_1.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/a5087395-15c2-4cf2-a3d5-22721d711724",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-a5087395-15c2-4cf2-a3d5-22721d711724",
+      "name": "imx-xen",
+      "versionInfo": "LF_6.18.2_1.0.0",
+      "licenseConcluded": "(GPL-2.0-only)",
+      "licenseDeclared": "(GPL-2.0-only)",
+      "downloadLocation": "https://github.com/nxp-imx/imx-xen -b lf-6.18.2-1.0.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-1d3749c6-f86a-4cdc-96d1-dc4762524df1",
+      "name": "Xen",
+      "versionInfo": "RELEASE-4.21.0",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "NOASSERTION",
+      "homepage": "http://xenproject.org",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: Xen",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:xen:xen:4.21.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:o:xen:xen:4.21.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        }
+      ],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-edbe0f91-5b64-4b25-b2c4-3bb83eee3483",
+      "name": "xen-utils-3.2-1",
+      "versionInfo": "4.21.0_02",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "GPL-2.0-only",
+      "homepage": "https://xenproject.org/",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: xen-utils-3.2-1",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-fd961f25-86c1-4b57-b1e0-47500f0c7935",
+      "name": "xen-utils-common",
+      "versionInfo": "4.20.0",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "GPL-2.0-only",
+      "homepage": "https://xenproject.org/",
+      "downloadLocation": "http://http.debian.net/debian/pool/main/x/xen",
+      "originator": "Organization: debian",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "OTHER",
+          "referenceLocator": "fdef0f7e-a2b4-493f-bf31-b3e0fca2af8b",
+          "referenceType": "BlackDuck-ComponentOrigin"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:deb/debian/xen-utils-common@4.20.0-1?arch=arm64",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-a5087395-15c2-4cf2-a3d5-22721d711724"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-a5087395-15c2-4cf2-a3d5-22721d711724",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-1d3749c6-f86a-4cdc-96d1-dc4762524df1"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-a5087395-15c2-4cf2-a3d5-22721d711724",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-edbe0f91-5b64-4b25-b2c4-3bb83eee3483"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-a5087395-15c2-4cf2-a3d5-22721d711724",
+      "relationshipType": "DYNAMIC_LINK",
+      "relatedSpdxElement": "SPDXRef-package-fd961f25-86c1-4b57-b1e0-47500f0c7935"
+    }
+  ]
+}
