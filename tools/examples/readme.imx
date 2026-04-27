@@ -1,0 +1,17 @@
+
+1. Create a new partition to hold DomU rootfs, if you current partition is
+   large enough to hold a DomU rootfs, no need to create a new partition.
+
+   To create a new partition in eMMC, run tools/example/imx95-disk.sh,
+   it will create a new partition from eMMC and format it as ext4, then
+   mount the new partition to /mnt
+
+2. Copy imx-image-full-imx95evk*.wic.zst to /mnt
+
+3. zstd -d imx-image-full-imx95evk*.wic.zst and rename the file as imx95.wic
+
+4. Before execute imx95-domu.sh, update the IP address that you want use in
+   imx95-domu.sh. Then execute script /tools/example/imx95-domu.sh to create
+   DomU
+
+5. If you meet any issues, check /var/log/xen/qemu*.log and /etc/xen/imx95.cfg
