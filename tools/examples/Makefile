@@ -11,6 +11,7 @@ XEN_CONFIGS += xlexample.pvhlinux
 XEN_CONFIGS += xl.conf
 XEN_CONFIGS += readme.imx
 XEN_CONFIGS += imx95-disk.sh
+XEN_CONFIGS += imx95-domu.sh
 XEN_CONFIGS += imx95.conf
 XEN_CONFIGS += imx95-trout.conf
 XEN_CONFIGS += display.conf
