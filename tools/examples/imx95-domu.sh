@@ -22,9 +22,9 @@ brctl addif xenbr0 eth0
 # Set bridge and physical interface up
 ip link set dev xenbr0 up
 ip link set dev eth0 up
-ip address add 192.168.0.130/24 dev xenbr0 #The IP should be same as your local network.
+ip address add 192.168.1.130/24 dev xenbr0 #The IP should be same as your local network.
 
 # create User Domain
 xl create /etc/xen/imx95.conf
 
-xl console DomU
+#xl console DomU
