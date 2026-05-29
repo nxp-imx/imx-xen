@@ -32,6 +32,116 @@
     ((x)->type == VPCI_BAR_MEM32 || (x)->type == VPCI_BAR_MEM64_LO ||   \
      (x)->type == VPCI_BAR_ROM)
 
+struct ea_bar_info {
+    uint64_t addr;
+    uint64_t size;
+    bool is_64;
+    bool prefetchable;
+    bool valid;
+};
+
+static void vpci_read_ea_bars(pci_sbdf_t sbdf, unsigned int num_bars,
+                              uint8_t hdr_type,
+                              struct ea_bar_info ea_bars[])
+{
+    unsigned int ea_cap, offset, i;
+    uint8_t num_ent;
+
+    memset(ea_bars, 0, num_bars * sizeof(ea_bars[0]));
+
+    ea_cap = pci_find_cap_offset(sbdf, PCI_CAP_ID_EA);
+    if ( !ea_cap )
+        return;
+
+    num_ent = pci_conf_read8(sbdf, ea_cap + PCI_EA_NUM_ENT) &
+              PCI_EA_NUM_ENT_MASK;
+    if ( !num_ent )
+        return;
+
+    offset = ea_cap + PCI_EA_FIRST_ENT;
+    if ( hdr_type == PCI_HEADER_TYPE_BRIDGE )
+        offset = ea_cap + PCI_EA_FIRST_ENT_BRIDGE;
+
+    for ( i = 0; i < num_ent; i++ )
+    {
+        uint32_t dw0, base_lo, max_off_lo;
+        uint32_t base_hi = 0, max_off_hi = 0;
+        unsigned int ent_size, bei, prop;
+        uint64_t base, max_offset;
+        unsigned int field_offset;
+
+        dw0 = pci_conf_read32(sbdf, offset);
+        ent_size = ((dw0 & PCI_EA_ES) + 1) << 2;
+
+        if ( !(dw0 & PCI_EA_ENABLE) )
+        {
+            offset += ent_size;
+            continue;
+        }
+
+        bei = (dw0 & PCI_EA_BEI) >> 4;
+        prop = (dw0 & PCI_EA_PP) >> 8;
+
+        if ( prop > PCI_EA_P_BRIDGE_IO )
+            prop = (dw0 & PCI_EA_SP) >> 16;
+        if ( prop > PCI_EA_P_BRIDGE_IO )
+        {
+            offset += ent_size;
+            continue;
+        }
+
+        if ( bei > PCI_EA_BEI_BAR5 )
+        {
+            offset += ent_size;
+            continue;
+        }
+
+        if ( bei >= num_bars )
+        {
+            offset += ent_size;
+            continue;
+        }
+
+        field_offset = offset + 4;
+        base_lo = pci_conf_read32(sbdf, field_offset);
+        field_offset += 4;
+        max_off_lo = pci_conf_read32(sbdf, field_offset);
+        field_offset += 4;
+
+        if ( base_lo & PCI_EA_IS_64 )
+        {
+            base_hi = pci_conf_read32(sbdf, field_offset);
+            field_offset += 4;
+        }
+
+        if ( max_off_lo & PCI_EA_IS_64 )
+        {
+            max_off_hi = pci_conf_read32(sbdf, field_offset);
+            field_offset += 4;
+        }
+
+        base = (base_lo & PCI_EA_FIELD_MASK) |
+               ((uint64_t)base_hi << 32);
+        max_offset = (max_off_lo | 0x03) |
+                     ((uint64_t)max_off_hi << 32);
+
+        if ( base + max_offset < base )
+        {
+            offset += ent_size;
+            continue;
+        }
+
+        ea_bars[bei].addr = base;
+        ea_bars[bei].size = max_offset + 1;
+        ea_bars[bei].is_64 = !!(base_lo & PCI_EA_IS_64);
+        ea_bars[bei].prefetchable = (prop == PCI_EA_P_MEM_PREFETCH ||
+                                     prop == PCI_EA_P_VF_MEM_PREFETCH);
+        ea_bars[bei].valid = true;
+
+        offset += ent_size;
+    }
+}
+
 struct map_data {
     struct domain *d;
     const struct vpci_bar *bar;
@@ -876,10 +986,13 @@ int vpci_init_header(struct pci_dev *pdev)
     struct vpci_bar *bars = header->bars;
     int rc;
     bool is_hwdom = is_hardware_domain(pdev->domain);
+    uint8_t hdr_type;
+    struct ea_bar_info ea_bars[PCI_HEADER_NORMAL_NR_BARS];
 
     ASSERT(rw_is_write_locked(&pdev->domain->pci_lock));
 
-    switch ( pci_conf_read8(pdev->sbdf, PCI_HEADER_TYPE) & 0x7f )
+    hdr_type = pci_conf_read8(pdev->sbdf, PCI_HEADER_TYPE) & 0x7f;
+    switch ( hdr_type )
     {
     case PCI_HEADER_TYPE_NORMAL:
         num_bars = PCI_HEADER_NORMAL_NR_BARS;
@@ -894,6 +1007,8 @@ int vpci_init_header(struct pci_dev *pdev)
     default:
         return -EOPNOTSUPP;
     }
+
+    vpci_read_ea_bars(pdev->sbdf, num_bars, hdr_type, ea_bars);
 
     /*
      * Setup a handler for the command register.
@@ -993,6 +1108,24 @@ int vpci_init_header(struct pci_dev *pdev)
         if ( rc < 0 )
             goto fail;
 
+        /*
+         * If standard BAR sizing returned size 0 but the device has an
+         * Enhanced Allocation capability entry for this BAR, use the
+         * EA-provided address and size. EA BARs are hardwired (read-only)
+         * so standard write-based sizing doesn't work for them.
+         */
+        if ( size == 0 && ea_bars[i].valid )
+        {
+            addr = ea_bars[i].addr;
+            size = ea_bars[i].size;
+            if ( ea_bars[i].is_64 )
+                bars[i].type = VPCI_BAR_MEM64_LO;
+            printk(XENLOG_INFO
+                   "%pp: BAR%u using Enhanced Allocation: "
+                   "addr=%#" PRIx64 " size=%#" PRIx64 "\n",
+                   &pdev->sbdf, i, addr, size);
+        }
+
         if ( size == 0 )
         {
             bars[i].type = VPCI_BAR_EMPTY;
@@ -1011,7 +1144,8 @@ int vpci_init_header(struct pci_dev *pdev)
         bars[i].addr = addr;
         bars[i].guest_addr = addr;
         bars[i].size = size;
-        bars[i].prefetchable = val & PCI_BASE_ADDRESS_MEM_PREFETCH;
+        bars[i].prefetchable = ea_bars[i].valid ? ea_bars[i].prefetchable
+                                                : !!(val & PCI_BASE_ADDRESS_MEM_PREFETCH);
 
         rc = vpci_add_register(pdev->vpci,
                                is_hwdom ? vpci_hw_read32 : guest_mem_bar_read,
