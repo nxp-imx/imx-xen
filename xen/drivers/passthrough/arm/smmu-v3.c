@@ -1515,6 +1515,8 @@ static int arm_smmu_add_device(u8 devfn, struct device *dev)
 			iommu_fwspec_free(dev);
 			return ret;
 		}
+		if ( ret > 0 )
+			return 0;
 	}
 #endif
 

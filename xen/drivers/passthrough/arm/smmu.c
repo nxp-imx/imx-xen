@@ -938,6 +938,8 @@ static int arm_smmu_dt_add_device_generic(u8 devfn, struct device *dev)
 			iommu_fwspec_free(dev);
 			return ret;
 		}
+		if ( ret > 0 )
+			return 0;
 	}
 #endif
 

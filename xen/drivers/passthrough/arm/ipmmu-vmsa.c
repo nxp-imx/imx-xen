@@ -1350,7 +1350,12 @@ static int ipmmu_add_device(u8 devfn, struct device *dev)
 
         ret = iommu_add_pci_sideband_ids(pdev);
         if ( ret < 0 )
+        {
             iommu_fwspec_free(dev);
+            return ret;
+        }
+        if ( ret > 0 )
+            return 0;
     }
 #endif
 
