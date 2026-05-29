@@ -233,6 +233,8 @@
 #define  PCI_CAP_ID_AGP3	0x0E	/* AGP Target PCI-PCI bridge */
 #define  PCI_CAP_ID_EXP 	0x10	/* PCI Express */
 #define  PCI_CAP_ID_MSIX	0x11	/* MSI-X */
+#define  PCI_CAP_ID_AF		0x13	/* PCI Advanced Features */
+#define  PCI_CAP_ID_EA		0x14	/* Enhanced Allocation */
 #define PCI_CAP_LIST_NEXT	1	/* Next capability in the list */
 #define PCI_CAP_FLAGS		2	/* Capability defined flags (16 bits) */
 #define PCI_CAP_SIZEOF		4
@@ -632,5 +634,32 @@
 #define  PCI_SRIOV_VFM_MI	0x1	/* Dormant.MigrateIn */
 #define  PCI_SRIOV_VFM_MO	0x2	/* Active.MigrateOut */
 #define  PCI_SRIOV_VFM_AV	0x3	/* Active.Available */
+
+/* Enhanced Allocation Registers */
+#define PCI_EA_NUM_ENT		2
+#define  PCI_EA_NUM_ENT_MASK	0x3f
+#define PCI_EA_FIRST_ENT	4
+#define PCI_EA_FIRST_ENT_BRIDGE	8
+#define  PCI_EA_ES		0x00000007
+#define  PCI_EA_BEI		0x000000f0
+#define  PCI_EA_BEI_BAR0	0
+#define  PCI_EA_BEI_BAR5	5
+#define  PCI_EA_BEI_ROM		8
+#define  PCI_EA_BEI_VF_BAR0	9
+#define  PCI_EA_BEI_VF_BAR5	14
+#define  PCI_EA_PP		0x0000ff00
+#define  PCI_EA_SP		0x00ff0000
+#define   PCI_EA_P_MEM			0x00
+#define   PCI_EA_P_MEM_PREFETCH		0x01
+#define   PCI_EA_P_IO			0x02
+#define   PCI_EA_P_VF_MEM_PREFETCH	0x03
+#define   PCI_EA_P_VF_MEM		0x04
+#define   PCI_EA_P_BRIDGE_MEM		0x05
+#define   PCI_EA_P_BRIDGE_MEM_PREFETCH	0x06
+#define   PCI_EA_P_BRIDGE_IO		0x07
+#define  PCI_EA_WRITABLE	0x40000000
+#define  PCI_EA_ENABLE		0x80000000
+#define  PCI_EA_IS_64		0x00000002
+#define  PCI_EA_FIELD_MASK	0xfffffffc
 
 #endif /* LINUX_PCI_REGS_H */
