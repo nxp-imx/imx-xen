@@ -40,6 +40,71 @@ struct ea_bar_info {
     bool valid;
 };
 
+/*
+ * Parse a single EA entry from config space at the given offset.
+ * Returns the entry size in bytes (to advance to the next entry).
+ * If the entry is valid and targets bar_idx, populates *info.
+ */
+static unsigned int ea_parse_one_entry(pci_sbdf_t sbdf, unsigned int offset,
+                                      unsigned int target_bei,
+                                      struct ea_bar_info *info)
+{
+    uint32_t dw0, base_lo, max_off_lo;
+    uint32_t base_hi = 0, max_off_hi = 0;
+    unsigned int ent_size, bei, prop;
+    uint64_t base, max_offset;
+    unsigned int field_offset;
+
+    dw0 = pci_conf_read32(sbdf, offset);
+    ent_size = ((dw0 & PCI_EA_ES) + 1) << 2;
+
+    if ( !(dw0 & PCI_EA_ENABLE) )
+        return ent_size;
+
+    bei = (dw0 & PCI_EA_BEI) >> 4;
+    if ( bei != target_bei )
+        return ent_size;
+
+    prop = (dw0 & PCI_EA_PP) >> 8;
+    if ( prop > PCI_EA_P_BRIDGE_IO )
+        prop = (dw0 & PCI_EA_SP) >> 16;
+    if ( prop > PCI_EA_P_BRIDGE_IO )
+        return ent_size;
+
+    field_offset = offset + 4;
+    base_lo = pci_conf_read32(sbdf, field_offset);
+    field_offset += 4;
+    max_off_lo = pci_conf_read32(sbdf, field_offset);
+    field_offset += 4;
+
+    if ( base_lo & PCI_EA_IS_64 )
+    {
+        base_hi = pci_conf_read32(sbdf, field_offset);
+        field_offset += 4;
+    }
+
+    if ( max_off_lo & PCI_EA_IS_64 )
+    {
+        max_off_hi = pci_conf_read32(sbdf, field_offset);
+        field_offset += 4;
+    }
+
+    base = (base_lo & PCI_EA_FIELD_MASK) | ((uint64_t)base_hi << 32);
+    max_offset = (max_off_lo | 0x03) | ((uint64_t)max_off_hi << 32);
+
+    if ( base + max_offset < base )
+        return ent_size;
+
+    info->addr = base;
+    info->size = max_offset + 1;
+    info->is_64 = !!(base_lo & PCI_EA_IS_64);
+    info->prefetchable = (prop == PCI_EA_P_MEM_PREFETCH ||
+                          prop == PCI_EA_P_VF_MEM_PREFETCH);
+    info->valid = true;
+
+    return ent_size;
+}
+
 static void vpci_read_ea_bars(pci_sbdf_t sbdf, unsigned int num_bars,
                               uint8_t hdr_type,
                               struct ea_bar_info ea_bars[])
@@ -62,83 +127,92 @@ static void vpci_read_ea_bars(pci_sbdf_t sbdf, unsigned int num_bars,
     if ( hdr_type == PCI_HEADER_TYPE_BRIDGE )
         offset = ea_cap + PCI_EA_FIRST_ENT_BRIDGE;
 
-    for ( i = 0; i < num_ent; i++ )
+    for ( i = 0; i < num_bars; i++ )
     {
-        uint32_t dw0, base_lo, max_off_lo;
-        uint32_t base_hi = 0, max_off_hi = 0;
-        unsigned int ent_size, bei, prop;
-        uint64_t base, max_offset;
-        unsigned int field_offset;
+        unsigned int j;
 
-        dw0 = pci_conf_read32(sbdf, offset);
-        ent_size = ((dw0 & PCI_EA_ES) + 1) << 2;
+        for ( j = 0, offset = ea_cap + ((hdr_type == PCI_HEADER_TYPE_BRIDGE)
+                    ? PCI_EA_FIRST_ENT_BRIDGE : PCI_EA_FIRST_ENT);
+              j < num_ent; j++ )
+            offset += ea_parse_one_entry(sbdf, offset,
+                                         PCI_EA_BEI_BAR0 + i, &ea_bars[i]);
+    }
+}
 
-        if ( !(dw0 & PCI_EA_ENABLE) )
-        {
-            offset += ent_size;
+/*
+ * For a VF, read VF BAR info from the PF's EA capability.
+ * EA entries with BEI 9-14 describe VF BARs 0-5. The EA base/size covers
+ * all VFs collectively; we divide by total_vfs to get per-VF size and
+ * compute this VF's base from its index.
+ */
+static void vpci_read_ea_vf_bars(const struct pci_dev *pdev,
+                                 unsigned int num_bars,
+                                 struct ea_bar_info ea_bars[])
+{
+    const struct pci_dev *pf = pdev->pf_pdev;
+    pci_sbdf_t pf_sbdf;
+    unsigned int ea_cap, sriov_cap, offset, num_ent, i, j;
+    uint8_t pf_hdr_type;
+    uint16_t total_vfs, vf_offset, vf_stride;
+    unsigned int vf_idx;
+
+    memset(ea_bars, 0, num_bars * sizeof(ea_bars[0]));
+
+    if ( !pf )
+        return;
+
+    pf_sbdf = pf->sbdf;
+
+    ea_cap = pci_find_cap_offset(pf_sbdf, PCI_CAP_ID_EA);
+    if ( !ea_cap )
+        return;
+
+    sriov_cap = pci_find_ext_capability(pf_sbdf, PCI_EXT_CAP_ID_SRIOV);
+    if ( !sriov_cap )
+        return;
+
+    total_vfs = pci_conf_read16(pf_sbdf, sriov_cap + PCI_SRIOV_TOTAL_VF);
+    if ( !total_vfs )
+        return;
+
+    vf_offset = pci_conf_read16(pf_sbdf, sriov_cap + PCI_SRIOV_VF_OFFSET);
+    vf_stride = pci_conf_read16(pf_sbdf, sriov_cap + PCI_SRIOV_VF_STRIDE);
+
+    if ( vf_stride )
+        vf_idx = (pdev->devfn - pf->devfn - vf_offset) / vf_stride;
+    else
+        vf_idx = pdev->devfn - pf->devfn - vf_offset;
+
+    if ( vf_idx >= total_vfs )
+        return;
+
+    num_ent = pci_conf_read8(pf_sbdf, ea_cap + PCI_EA_NUM_ENT) &
+              PCI_EA_NUM_ENT_MASK;
+    if ( !num_ent )
+        return;
+
+    pf_hdr_type = pci_conf_read8(pf_sbdf, PCI_HEADER_TYPE) & 0x7f;
+    offset = ea_cap + ((pf_hdr_type == PCI_HEADER_TYPE_BRIDGE)
+                       ? PCI_EA_FIRST_ENT_BRIDGE : PCI_EA_FIRST_ENT);
+
+    for ( i = 0; i < num_bars && i < PCI_SRIOV_NUM_BARS; i++ )
+    {
+        struct ea_bar_info vf_total = {};
+        unsigned int scan_offset = offset;
+
+        for ( j = 0; j < num_ent; j++ )
+            scan_offset += ea_parse_one_entry(pf_sbdf, scan_offset,
+                                              PCI_EA_BEI_VF_BAR0 + i,
+                                              &vf_total);
+
+        if ( !vf_total.valid || !vf_total.size )
             continue;
-        }
 
-        bei = (dw0 & PCI_EA_BEI) >> 4;
-        prop = (dw0 & PCI_EA_PP) >> 8;
-
-        if ( prop > PCI_EA_P_BRIDGE_IO )
-            prop = (dw0 & PCI_EA_SP) >> 16;
-        if ( prop > PCI_EA_P_BRIDGE_IO )
-        {
-            offset += ent_size;
-            continue;
-        }
-
-        if ( bei > PCI_EA_BEI_BAR5 )
-        {
-            offset += ent_size;
-            continue;
-        }
-
-        if ( bei >= num_bars )
-        {
-            offset += ent_size;
-            continue;
-        }
-
-        field_offset = offset + 4;
-        base_lo = pci_conf_read32(sbdf, field_offset);
-        field_offset += 4;
-        max_off_lo = pci_conf_read32(sbdf, field_offset);
-        field_offset += 4;
-
-        if ( base_lo & PCI_EA_IS_64 )
-        {
-            base_hi = pci_conf_read32(sbdf, field_offset);
-            field_offset += 4;
-        }
-
-        if ( max_off_lo & PCI_EA_IS_64 )
-        {
-            max_off_hi = pci_conf_read32(sbdf, field_offset);
-            field_offset += 4;
-        }
-
-        base = (base_lo & PCI_EA_FIELD_MASK) |
-               ((uint64_t)base_hi << 32);
-        max_offset = (max_off_lo | 0x03) |
-                     ((uint64_t)max_off_hi << 32);
-
-        if ( base + max_offset < base )
-        {
-            offset += ent_size;
-            continue;
-        }
-
-        ea_bars[bei].addr = base;
-        ea_bars[bei].size = max_offset + 1;
-        ea_bars[bei].is_64 = !!(base_lo & PCI_EA_IS_64);
-        ea_bars[bei].prefetchable = (prop == PCI_EA_P_MEM_PREFETCH ||
-                                     prop == PCI_EA_P_VF_MEM_PREFETCH);
-        ea_bars[bei].valid = true;
-
-        offset += ent_size;
+        ea_bars[i].size = vf_total.size / total_vfs;
+        ea_bars[i].addr = vf_total.addr + ea_bars[i].size * vf_idx;
+        ea_bars[i].is_64 = vf_total.is_64;
+        ea_bars[i].prefetchable = vf_total.prefetchable;
+        ea_bars[i].valid = true;
     }
 }
 
@@ -1008,7 +1082,10 @@ int vpci_init_header(struct pci_dev *pdev)
         return -EOPNOTSUPP;
     }
 
-    vpci_read_ea_bars(pdev->sbdf, num_bars, hdr_type, ea_bars);
+    if ( pdev->info.is_virtfn )
+        vpci_read_ea_vf_bars(pdev, num_bars, ea_bars);
+    else
+        vpci_read_ea_bars(pdev->sbdf, num_bars, hdr_type, ea_bars);
 
     /*
      * Setup a handler for the command register.
