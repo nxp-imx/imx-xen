@@ -208,7 +208,7 @@ static void vpci_read_ea_vf_bars(const struct pci_dev *pdev,
         if ( !vf_total.valid || !vf_total.size )
             continue;
 
-        ea_bars[i].size = vf_total.size / total_vfs;
+        ea_bars[i].size = vf_total.size;
         ea_bars[i].addr = vf_total.addr + ea_bars[i].size * vf_idx;
         ea_bars[i].is_64 = vf_total.is_64;
         ea_bars[i].prefetchable = vf_total.prefetchable;
@@ -722,6 +722,15 @@ static void cf_check cmd_write(
      * decoding one. Bits that are not allowed for DomU are already
      * handled above and by the rsvdp_mask.
      */
+    /*
+     * For hwdom: if bars are already mapped, preserve the MEMORY bit in the
+     * command being written. This prevents a race where Linux reads back
+     * PCI_COMMAND before modify_decoding has written it, then ORs in another
+     * bit (e.g. MASTER) and writes back without MEMORY, triggering an unmap.
+     */
+    if ( is_hardware_domain(pdev->domain) && header->bars_mapped )
+        cmd |= PCI_COMMAND_MEMORY;
+
     if ( header->bars_mapped != !!(cmd & PCI_COMMAND_MEMORY) )
         /*
          * Ignore the error. No memory has been added or removed from the p2m
