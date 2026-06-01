@@ -1481,6 +1481,9 @@ static int iommu_remove_device(struct pci_dev *pdev)
 
     devfn = pdev->devfn;
 
+    if ( !hd->platform_ops->remove_device )
+        return 0;
+
     return iommu_call(hd->platform_ops, remove_device, devfn, pci_to_dev(pdev));
 }
 
