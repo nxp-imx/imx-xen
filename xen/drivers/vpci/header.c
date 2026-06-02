@@ -1113,7 +1113,33 @@ int vpci_init_header(struct pci_dev *pdev)
 
         for ( r = 0; r < ARRAY_SIZE(ro_regs); r++ )
         {
-            uint32_t val = pci_conf_read32(pdev->sbdf, ro_regs[r]);
+            uint32_t val;
+
+            if ( ro_regs[r] == PCI_VENDOR_ID && pdev->info.is_virtfn &&
+                 pdev->pf_pdev )
+            {
+                /*
+                 * VF config space may return 0xFFFFFFFF after reset.
+                 * Read vendor ID from the PF and VF device ID from the
+                 * PF's SR-IOV capability.
+                 */
+                uint16_t vendor = pci_conf_read16(pdev->pf_pdev->sbdf,
+                                                  PCI_VENDOR_ID);
+                unsigned int sriov_cap = pci_find_ext_capability(
+                    pdev->pf_pdev->sbdf, PCI_EXT_CAP_ID_SRIOV);
+                uint16_t vf_did = sriov_cap
+                    ? pci_conf_read16(pdev->pf_pdev->sbdf,
+                                     sriov_cap + PCI_SRIOV_VF_DID)
+                    : pci_conf_read16(pdev->sbdf, PCI_DEVICE_ID);
+
+                val = vendor | ((uint32_t)vf_did << 16);
+            }
+            else
+                val = pci_conf_read32(pdev->sbdf, ro_regs[r]);
+
+            printk(XENLOG_INFO
+                   "%pp: guest header reg 0x%02x val=0x%08x\n",
+                   &pdev->sbdf, ro_regs[r], val);
 
             rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
                                    ro_regs[r], 4, (void *)(uintptr_t)val);
