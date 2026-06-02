@@ -78,6 +78,9 @@ static int assign_virtual_sbdf(struct pci_dev *pdev)
      */
     pdev->vpci->guest_sbdf = PCI_SBDF(0, 0, new_dev_number, 0);
 
+    printk(XENLOG_INFO "%pp: assigned guest_sbdf=%pp (dev=%u)\n",
+           &pdev->sbdf, &pdev->vpci->guest_sbdf, new_dev_number);
+
     return 0;
 }
 
@@ -401,6 +404,10 @@ int vpci_assign_device(struct pci_dev *pdev)
 #ifdef CONFIG_HAS_VPCI_GUEST_SUPPORT
     pdev->vpci->guest_sbdf = INVALID_GUEST_SBDF;
     rc = assign_virtual_sbdf(pdev);
+    printk(XENLOG_INFO "%pp: vpci_assign domain=%pd is_hwdom=%d "
+           "assign_virtual_sbdf rc=%d\n",
+           &pdev->sbdf, pdev->domain,
+           is_hardware_domain(pdev->domain), rc);
     if ( rc )
         goto out;
 #endif
@@ -441,6 +448,8 @@ static const struct pci_dev *translate_virtual_device(const struct domain *d,
             return pdev;
         }
     }
+    printk(XENLOG_INFO "translate_virtual_device: no match for sbdf=%#x in d%d\n",
+           sbdf->sbdf, d->domain_id);
 #else /* !CONFIG_HAS_VPCI_GUEST_SUPPORT */
     ASSERT_UNREACHABLE();
 #endif /* CONFIG_HAS_VPCI_GUEST_SUPPORT */

@@ -1097,6 +1097,32 @@ int vpci_init_header(struct pci_dev *pdev)
         vpci_read_ea_bars(pdev->sbdf, num_bars, hdr_type, ea_bars);
 
     /*
+     * For DomU guests, register read-only handlers for standard config
+     * space header fields that vpci_read_hw() would block (returning
+     * 0xFFFFFFFF). Cache the values from hardware at init time.
+     */
+    if ( !is_hwdom )
+    {
+        static const uint8_t ro_regs[] = {
+            PCI_VENDOR_ID,        /* 0x00: vendor + device (4 bytes) */
+            PCI_CLASS_REVISION,   /* 0x08: class + revision (4 bytes) */
+            PCI_CACHE_LINE_SIZE,  /* 0x0c: cache line, latency, hdr type, bist */
+            PCI_SUBSYSTEM_VENDOR_ID, /* 0x2c: subsystem vendor + id (4 bytes) */
+        };
+        unsigned int r;
+
+        for ( r = 0; r < ARRAY_SIZE(ro_regs); r++ )
+        {
+            uint32_t val = pci_conf_read32(pdev->sbdf, ro_regs[r]);
+
+            rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                                   ro_regs[r], 4, (void *)(uintptr_t)val);
+            if ( rc )
+                return rc;
+        }
+    }
+
+    /*
      * Setup a handler for the command register.
      *
      * TODO: If support for emulated bits is added, re-visit how to handle
