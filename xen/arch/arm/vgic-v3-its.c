@@ -279,20 +279,21 @@ static uint64_t its_cmd_mask_field(uint64_t *its_cmd, unsigned int word,
 #ifdef CONFIG_HAS_PCI
 #include <asm/pci.h>
 
-static uint32_t dt_msi_map_id(uint32_t id_in)
+static uint32_t dt_msi_map_id(const struct pci_dev *pdev)
 {
-    uint32_t id_out = id_in;
+    uint32_t bdf = PCI_BDF(pdev->bus, pdev->devfn);
+    uint32_t id_out = bdf;
     const struct pci_host_bridge *bridge;
     int rc;
 
-    bridge = pci_find_host_bridge(PCI_SEG(id_in), PCI_BUS(id_in));
+    bridge = pci_find_host_bridge(pdev->seg, pdev->bus);
     if ( unlikely(!bridge) )
-        return id_in;
+        return bdf;
 
-    rc = dt_map_id(bridge->dt_node, id_in, "msi-map", "msi-map-mask",
+    rc = dt_map_id(bridge->dt_node, bdf, "msi-map", "msi-map-mask",
                    NULL, &id_out);
     if ( rc )
-        return id_in;
+        return bdf;
 
     return id_out;
 }
@@ -310,7 +311,7 @@ static uint32_t its_get_host_devid(struct domain *d, uint32_t guest_devid)
         for_each_pdev( d, pdev )
         {
             if ( pdev->vpci && pdev->vpci->guest_sbdf.sbdf == sbdf.sbdf )
-                host_devid = dt_msi_map_id(pdev->sbdf.sbdf);
+                host_devid = dt_msi_map_id(pdev);
         }
         pcidevs_unlock();
     }
@@ -740,6 +741,27 @@ static int its_handle_mapd(struct virt_its *its, uint64_t *cmdptr)
     if ( ret && valid )
         return ret;
 
+    if ( !is_hardware_domain(its->d) && valid &&
+         is_iommu_enabled(its->d) )
+    {
+        mfn_t mfn = maddr_to_mfn(host_doorbell_address);
+        unsigned int flush_flags = 0;
+
+        ret = iommu_map(its->d,
+                        _dfn(PFN_DOWN(its->doorbell_address)),
+                        mfn, 1, IOMMUF_writable, &flush_flags);
+        if ( !ret )
+        {
+            int flush_ret = iommu_iotlb_flush(
+                its->d, _dfn(PFN_DOWN(its->doorbell_address)),
+                1, flush_flags);
+            if ( flush_ret )
+                printk(XENLOG_ERR
+                       "%pd: ITS doorbell IOMMU flush failed: %d\n",
+                       its->d, flush_ret);
+        }
+    }
+
     spin_lock(&its->its_lock);
 
     if ( valid )
@@ -1041,6 +1063,10 @@ static int vgic_v3_its_mmio_read(struct vcpu *v, mmio_info_t *info,
     struct virt_its *its = priv;
     uint64_t reg;
 
+    printk(XENLOG_G_DEBUG
+           "%pv: vGITS: read offset %#04lx size %u\n",
+           v, (unsigned long)info->gpa & 0xffff, info->dabt.size);
+
     switch ( info->gpa & 0xffff )
     {
     case VREG32(GITS_CTLR):
@@ -1286,6 +1312,11 @@ static int vgic_v3_its_mmio_write(struct vcpu *v, mmio_info_t *info,
     struct virt_its *its = priv;
     uint64_t reg;
     uint32_t reg32;
+
+    printk(XENLOG_G_DEBUG
+           "%pv: vGITS: write offset %#04lx val %#lx size %u\n",
+           v, (unsigned long)info->gpa & 0xffff, (unsigned long)r,
+           info->dabt.size);
 
     switch ( info->gpa & 0xffff )
     {

@@ -997,16 +997,14 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
 
                 if ( cap_id == PCI_CAP_ID_MSIX )
                 {
-                    uint16_t ctrl = pci_conf_read16(pdev->sbdf,
-                                                    pos + PCI_MSIX_FLAGS);
                     uint32_t table = pci_conf_read32(pdev->sbdf,
                                                      pos + PCI_MSIX_TABLE);
                     uint32_t pba = pci_conf_read32(pdev->sbdf,
                                                    pos + PCI_MSIX_PBA);
 
-                    rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
-                                           pos + PCI_MSIX_FLAGS, 2,
-                                           (void *)(uintptr_t)ctrl);
+                    rc = vpci_add_register(pdev->vpci,
+                                           vpci_hw_read16, vpci_hw_write16,
+                                           pos + PCI_MSIX_FLAGS, 2, NULL);
                     if ( rc )
                         return rc;
 
