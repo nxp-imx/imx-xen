@@ -26,6 +26,9 @@
 #define ICH_VMCR_EL2              S3_4_C12_C11_7
 #define ZCR_EL2                   S3_4_C1_C2_0
 
+#define TEECR32_EL1               S2_2_C0_C0_0
+#define TEEHBR32_EL1              S2_2_C1_C0_0
+
 #define __LR0_EL2(x)              S3_4_C12_C12_ ## x
 #define __LR8_EL2(x)              S3_4_C12_C13_ ## x
 
