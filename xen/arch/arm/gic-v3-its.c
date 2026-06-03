@@ -651,6 +651,32 @@ static int remove_mapped_guest_device(struct its_device *dev)
     return 0;
 }
 
+int gicv3_its_unmap_all_guest_device(struct domain *d)
+{
+    struct rb_node **new = &d->arch.vgic.its_devices.rb_node;
+    int ret;
+
+    spin_lock(&d->arch.vgic.its_devices_lock);
+    while ( *new )
+    {
+        struct its_device *temp = rb_entry(*new, struct its_device, rbnode);
+
+        rb_erase(&temp->rbnode, &d->arch.vgic.its_devices);
+
+        ret = remove_mapped_guest_device(temp);
+        if ( ret )
+        {
+            spin_unlock(&d->arch.vgic.its_devices_lock);
+            return ret;
+        }
+
+        new = &d->arch.vgic.its_devices.rb_node;
+    }
+    spin_unlock(&d->arch.vgic.its_devices_lock);
+
+    return 0;
+}
+
 static struct host_its *gicv3_its_find_by_doorbell(paddr_t doorbell_address)
 {
     struct host_its *hw_its;

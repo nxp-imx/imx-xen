@@ -451,6 +451,10 @@ typedef uint64_t xen_callback_t;
 #define GUEST_GICV3_GICR0_BASE     xen_mk_ullong(0x03020000) /* vCPU0..127 */
 #define GUEST_GICV3_GICR0_SIZE     xen_mk_ullong(0x01000000)
 
+/* Virtual ITS for DomU PCI MSI-X passthrough */
+#define GUEST_GICV3_ITS_BASE       xen_mk_ullong(0x04020000)
+#define GUEST_GICV3_ITS_SIZE       xen_mk_ullong(0x00010000)
+
 /*
  * 256 MB is reserved for VPCI configuration space based on calculation
  * 256 buses x 32 devices x 8 functions x 4 KB = 256 MB
