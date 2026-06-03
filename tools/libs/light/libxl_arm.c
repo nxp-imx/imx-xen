@@ -886,7 +886,39 @@ static int make_gicv2_node(libxl__gc *gc, void *fdt,
     return 0;
 }
 
-static int make_gicv3_node(libxl__gc *gc, void *fdt)
+static int make_gicv3_its_node(libxl__gc *gc, void *fdt)
+{
+    int res;
+    const uint64_t its_base = GUEST_GICV3_ITS_BASE;
+    const uint64_t its_size = GUEST_GICV3_ITS_SIZE;
+    const char *name = GCSPRINTF("its@%"PRIx64, its_base);
+
+    res = fdt_begin_node(fdt, name);
+    if (res) return res;
+
+    res = fdt_property_compat(gc, fdt, 1, "arm,gic-v3-its");
+    if (res) return res;
+
+    res = fdt_property(fdt, "msi-controller", NULL, 0);
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#msi-cells", 1);
+    if (res) return res;
+
+    res = fdt_property_regs(gc, fdt, 2, 2, 1, its_base, its_size);
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "phandle", GUEST_PHANDLE_ITS);
+    if (res) return res;
+
+    res = fdt_end_node(fdt);
+    if (res) return res;
+
+    return 0;
+}
+
+static int make_gicv3_node(libxl__gc *gc, void *fdt,
+                           int num_pcidevs)
 {
     int res;
     const uint64_t gicd_base = GUEST_GICV3_GICD_BASE;
@@ -894,6 +926,7 @@ static int make_gicv3_node(libxl__gc *gc, void *fdt)
     const uint64_t gicr0_base = GUEST_GICV3_GICR0_BASE;
     const uint64_t gicr0_size = GUEST_GICV3_GICR0_SIZE;
     const char *name = GCSPRINTF("interrupt-controller@%"PRIx64, gicd_base);
+    int has_its = (num_pcidevs > 0);
 
     res = fdt_begin_node(fdt, name);
     if (res) return res;
@@ -904,8 +937,16 @@ static int make_gicv3_node(libxl__gc *gc, void *fdt)
     res = fdt_property_cell(fdt, "#interrupt-cells", 3);
     if (res) return res;
 
-    res = fdt_property_cell(fdt, "#address-cells", 0);
+    res = fdt_property_cell(fdt, "#address-cells", has_its ? 2 : 0);
     if (res) return res;
+
+    if (has_its) {
+        res = fdt_property_cell(fdt, "#size-cells", 2);
+        if (res) return res;
+
+        res = fdt_property(fdt, "ranges", NULL, 0);
+        if (res) return res;
+    }
 
     res = fdt_property(fdt, "interrupt-controller", NULL, 0);
     if (res) return res;
@@ -921,6 +962,11 @@ static int make_gicv3_node(libxl__gc *gc, void *fdt)
 
     res = fdt_property_cell(fdt, "phandle", GUEST_PHANDLE_GIC);
     if (res) return res;
+
+    if (has_its) {
+        res = make_gicv3_its_node(gc, fdt);
+        if (res) return res;
+    }
 
     res = fdt_end_node(fdt);
     if (res) return res;
@@ -1073,6 +1119,16 @@ static int make_vpci_node(libxl__gc *gc, void *fdt,
         GUEST_VPCI_ADDR_TYPE_PREFETCH_MEM, GUEST_VPCI_PREFETCH_MEM_ADDR,
         GUEST_VPCI_PREFETCH_MEM_SIZE);
     if (res) return res;
+
+    {
+        uint32_t msi_map[4];
+        msi_map[0] = cpu_to_fdt32(0x0);
+        msi_map[1] = cpu_to_fdt32(GUEST_PHANDLE_ITS);
+        msi_map[2] = cpu_to_fdt32(0x0);
+        msi_map[3] = cpu_to_fdt32(0x10000);
+        res = fdt_property(fdt, "msi-map", msi_map, sizeof(msi_map));
+        if (res) return res;
+    }
 
     res = fdt_end_node(fdt);
     if (res) return res;
@@ -1756,7 +1812,7 @@ next_resize:
                                  GUEST_GICC_BASE, GUEST_GICC_SIZE) );
             break;
         case LIBXL_GIC_VERSION_V3:
-            FDT( make_gicv3_node(gc, fdt) );
+            FDT( make_gicv3_node(gc, fdt, d_config->num_pcidevs) );
             break;
         default:
             LOG(ERROR, "Unknown GIC version %s",
