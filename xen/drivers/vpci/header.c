@@ -987,10 +987,41 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
 
             if ( !is_hwdom )
             {
+                uint8_t cap_id = pci_conf_read8(pdev->sbdf,
+                                                pos + PCI_CAP_LIST_ID);
+
                 rc = vpci_add_register(pdev->vpci, vpci_hw_read8, NULL,
                                        pos + PCI_CAP_LIST_ID, 1, NULL);
                 if ( rc )
                     return rc;
+
+                if ( cap_id == PCI_CAP_ID_MSIX )
+                {
+                    uint16_t ctrl = pci_conf_read16(pdev->sbdf,
+                                                    pos + PCI_MSIX_FLAGS);
+                    uint32_t table = pci_conf_read32(pdev->sbdf,
+                                                     pos + PCI_MSIX_TABLE);
+                    uint32_t pba = pci_conf_read32(pdev->sbdf,
+                                                   pos + PCI_MSIX_PBA);
+
+                    rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                                           pos + PCI_MSIX_FLAGS, 2,
+                                           (void *)(uintptr_t)ctrl);
+                    if ( rc )
+                        return rc;
+
+                    rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                                           pos + PCI_MSIX_TABLE, 4,
+                                           (void *)(uintptr_t)table);
+                    if ( rc )
+                        return rc;
+
+                    rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                                           pos + PCI_MSIX_PBA, 4,
+                                           (void *)(uintptr_t)pba);
+                    if ( rc )
+                        return rc;
+                }
             }
 
             rc = vpci_add_register(pdev->vpci, vpci_read_val,
@@ -1136,10 +1167,6 @@ int vpci_init_header(struct pci_dev *pdev)
             }
             else
                 val = pci_conf_read32(pdev->sbdf, ro_regs[r]);
-
-            printk(XENLOG_INFO
-                   "%pp: guest header reg 0x%02x val=0x%08x\n",
-                   &pdev->sbdf, ro_regs[r], val);
 
             rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
                                    ro_regs[r], 4, (void *)(uintptr_t)val);

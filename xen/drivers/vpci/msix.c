@@ -669,7 +669,12 @@ static int cf_check init_msix(struct pci_dev *pdev)
 
     msix_offset = pdev->msix_pos;
     if ( !msix_offset )
-        return 0;
+    {
+        msix_offset = pci_find_cap_offset(pdev->sbdf, PCI_CAP_ID_MSIX);
+        if ( !msix_offset )
+            return 0;
+        pdev->msix_pos = msix_offset;
+    }
 
     control = pci_conf_read16(pdev->sbdf, msix_control_reg(msix_offset));
 
@@ -730,6 +735,27 @@ static int cf_check init_msix(struct pci_dev *pdev)
     {
         xfree(msix);
         return rc;
+    }
+
+    if ( !is_hardware_domain(d) )
+    {
+        rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                               msix_table_offset_reg(msix_offset), 4,
+                               (void *)(uintptr_t)msix->tables[VPCI_MSIX_TABLE]);
+        if ( rc )
+        {
+            xfree(msix);
+            return rc;
+        }
+
+        rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
+                               msix_pba_offset_reg(msix_offset), 4,
+                               (void *)(uintptr_t)msix->tables[VPCI_MSIX_PBA]);
+        if ( rc )
+        {
+            xfree(msix);
+            return rc;
+        }
     }
 
     msix->max_entries = max_entries;
