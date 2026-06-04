@@ -2,30 +2,30 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "spdxVersion": "SPDX-2.3",
   "creationInfo": {
-    "created": "2026-01-20T09:34:07Z",
+    "created": "2026-06-02T02:52:57Z",
     "creators": [
       "Organization: NXP"
     ],
     "licenseListVersion": "3.26"
   },
-  "name": "imx-xen-LF_6.18.2_IMX952_ER",
+  "name": "imx-xen-lf-6.18.20-2.0.0",
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://nxp.com/spdx/d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
+  "documentNamespace": "https://nxp.com/spdx/2f569569-2578-457d-a159-6353910829d9",
   "packages": [
     {
-      "SPDXID": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
+      "SPDXID": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9",
       "name": "imx-xen",
-      "versionInfo": "LF_6.18.2_IMX952_ER",
-      "licenseConcluded": "(GPL-2.0-only)",
-      "licenseDeclared": "(GPL-2.0-only)",
-      "downloadLocation": "https://github.com/nxp-imx/imx-xen -b lf-6.18.2-imx952-er1",
+      "versionInfo": "lf-6.18.20-2.0.0",
+      "licenseConcluded": "GPL-2.0-only",
+      "licenseDeclared": "GPL-2.0-only",
+      "downloadLocation": "https://github.com/nxp-imx/imx-xen -b lf-6.18.20-2.0.0",
       "originator": "Organization: NXP",
       "supplier": "NOASSERTION",
       "externalRefs": [],
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-package-1d3749c6-f86a-4cdc-96d1-dc4762524df1",
+      "SPDXID": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---1d3749c6-f86a-4cdc-96d1-dc4762524df1",
       "name": "Xen",
       "versionInfo": "RELEASE-4.21.0",
       "licenseConcluded": "GPL-2.0-only",
@@ -49,37 +49,26 @@
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-package-edbe0f91-5b64-4b25-b2c4-3bb83eee3483",
+      "SPDXID": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---edbe0f91-5b64-4b25-b2c4-3bb83eee3483",
       "name": "xen-utils-3.2-1",
       "versionInfo": "4.21.0_02",
       "licenseConcluded": "GPL-2.0-only",
       "licenseDeclared": "GPL-2.0-only",
       "homepage": "https://xenproject.org/",
       "downloadLocation": "NOASSERTION",
-      "originator": "Organization: opensuse",
+      "originator": "Organization: xen-utils-3.2-1",
       "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "OTHER",
-          "referenceLocator": "165bedf7-d9fd-41e7-938a-8b097c66a8b2",
-          "referenceType": "BlackDuck-ComponentOrigin"
-        },
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:rpm/opensuse/xen@4.21.0_02-1.1?arch=x86_64",
-          "referenceType": "purl"
-        }
-      ],
+      "externalRefs": [],
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-package-fd961f25-86c1-4b57-b1e0-47500f0c7935",
+      "SPDXID": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---fd961f25-86c1-4b57-b1e0-47500f0c7935",
       "name": "xen-utils-common",
       "versionInfo": "4.20.0",
       "licenseConcluded": "GPL-2.0-only",
       "licenseDeclared": "GPL-2.0-only",
       "homepage": "https://xenproject.org/",
-      "downloadLocation": "http://http.debian.net/debian/pool/main/x/xen",
+      "downloadLocation": "NOASSERTION",
       "originator": "Organization: debian",
       "supplier": "NOASSERTION",
       "externalRefs": [
@@ -101,27 +90,22 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7"
+      "relatedSpdxElement": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9"
     },
     {
-      "spdxElementId": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
+      "spdxElementId": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-package-1d3749c6-f86a-4cdc-96d1-dc4762524df1"
+      "relatedSpdxElement": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---1d3749c6-f86a-4cdc-96d1-dc4762524df1"
     },
     {
-      "spdxElementId": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
+      "spdxElementId": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-package-edbe0f91-5b64-4b25-b2c4-3bb83eee3483"
+      "relatedSpdxElement": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---edbe0f91-5b64-4b25-b2c4-3bb83eee3483"
     },
     {
-      "spdxElementId": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
+      "spdxElementId": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9",
       "relationshipType": "DYNAMIC_LINK",
-      "relatedSpdxElement": "SPDXRef-package-edbe0f91-5b64-4b25-b2c4-3bb83eee3483"
-    },
-    {
-      "spdxElementId": "SPDXRef-package-d353b4b5-8b81-484b-9fff-bb0d9ba093a7",
-      "relationshipType": "DYNAMIC_LINK",
-      "relatedSpdxElement": "SPDXRef-package-fd961f25-86c1-4b57-b1e0-47500f0c7935"
+      "relatedSpdxElement": "SPDXRef-package-2f569569-2578-457d-a159-6353910829d9---fd961f25-86c1-4b57-b1e0-47500f0c7935"
     }
   ]
 }
