@@ -21,7 +21,7 @@
 #define VIRTIO_MMIO_DEV_SIZE   xen_mk_ullong(0x200)
 
 #define VIRTIO_PCI_HOST_MEM_SIZE            xen_mk_ullong(0x400000)
-#define VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE   xen_mk_ullong(0x400000)
+#define VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE   xen_mk_ullong(0x40000000)
 #define VIRTIO_PCI_HOST_NUM_SPIS            4
 #define VIRTIO_PCI_MAX_HOSTS                8
 
