@@ -18,6 +18,7 @@
 static const char * const imx_dt_compat[] __initconst =
 {
     "fsl,imx95",
+    "fsl,imx952",
     "fsl,imx8qm",
     "fsl,imx8qxp",
     NULL
