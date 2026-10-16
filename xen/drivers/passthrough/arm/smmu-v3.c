@@ -90,6 +90,7 @@
 #include <asm/device.h>
 #include <asm/io.h>
 #include <asm/iommu_fwspec.h>
+#include <asm/pci.h>
 #include <asm/platform.h>
 
 #include "smmu-v3.h"
@@ -818,14 +819,21 @@ static void arm_smmu_evtq_tasklet(void *dev)
 	struct arm_smmu_ll_queue *llq = &q->llq;
 	u64 evt[EVTQ_ENT_DWORDS];
 
+	printk(XENLOG_WARNING "SMMUv3 %s: evtq tasklet running\n",
+	       dev_name(smmu->dev));
+
 	do {
 		while (!queue_remove_raw(q, evt)) {
 			u8 id = FIELD_GET(EVTQ_0_ID, evt[0]);
 
-			dev_info(smmu->dev, "event 0x%02x received:\n", id);
+			printk(XENLOG_WARNING
+			       "SMMUv3 %s: event 0x%02x received:\n",
+			       dev_name(smmu->dev), id);
 			for (i = 0; i < ARRAY_SIZE(evt); ++i)
-				dev_info(smmu->dev, "\t0x%016llx\n",
-					 (unsigned long long)evt[i]);
+				printk(XENLOG_WARNING
+				       "SMMUv3 %s: \t0x%016llx\n",
+				       dev_name(smmu->dev),
+				       (unsigned long long)evt[i]);
 
 		}
 
@@ -1583,6 +1591,16 @@ static int arm_smmu_add_device(u8 devfn, struct device *dev)
 	if ( dev_is_pci(dev) )
 	{
 		struct pci_dev *pdev = dev_to_pci(dev);
+		struct pci_host_bridge *bridge;
+
+		bridge = pci_find_host_bridge(pdev->seg, pdev->bus);
+		if ( bridge && bridge->setup_rid_to_sid && fwspec->num_ids > 0 )
+		{
+			ret = bridge->setup_rid_to_sid(bridge, pdev->sbdf.bdf,
+			                               fwspec->ids[0]);
+			if ( ret )
+				goto err_free_master;
+		}
 
 		/*
 		 * During PHYSDEVOP_pci_device_add, Xen does not assign the
@@ -2725,6 +2743,21 @@ static int arm_smmu_assign_dev(struct domain *d, u8 devfn,
 		
 			return ret;
 		}
+
+		{
+			struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+			struct pci_host_bridge *bridge;
+
+			bridge = pci_find_host_bridge(pdev->seg, pdev->bus);
+			if ( bridge && bridge->setup_rid_to_sid &&
+			     fwspec && fwspec->num_ids > 0 )
+			{
+				ret = bridge->setup_rid_to_sid(bridge, pdev->sbdf.bdf,
+				                               fwspec->ids[0]);
+				if ( ret )
+					return ret;
+			}
+		}
 	}
 #endif
 
@@ -2780,6 +2813,14 @@ static int arm_smmu_deassign_dev(struct domain *d, uint8_t devfn, struct device 
 		/* dom_io is used as a sentinel for quarantined devices */
 		if ( d == dom_io )
 			return 0;
+
+		{
+			struct pci_host_bridge *bridge;
+
+			bridge = pci_find_host_bridge(pdev->seg, pdev->bus);
+			if ( bridge && bridge->remove_rid_to_sid )
+				bridge->remove_rid_to_sid(bridge, pdev->sbdf.bdf);
+		}
 	}
 #endif
 

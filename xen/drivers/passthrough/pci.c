@@ -33,6 +33,7 @@
 #include <xen/tasklet.h>
 #include <xen/vpci.h>
 #include <xen/msi.h>
+#include <xen/iocap.h>
 #include <xsm/xsm.h>
 #include "ats.h"
 
@@ -924,6 +925,32 @@ static int deassign_device(struct domain *d, uint16_t seg, uint8_t bus,
     vpci_deassign_device(pdev);
     write_unlock(&d->pci_lock);
 
+    /*
+     * Revoke iomem access permissions for BARs that were granted in
+     * assign_device(). Must be done after vpci_deassign_device() which
+     * unmaps the BARs from the p2m, but before the IOMMU reassignment.
+     */
+    if ( !is_hardware_domain(d) && d != dom_io && pdev->vpci )
+    {
+        struct vpci_header *header = &pdev->vpci->header;
+        unsigned int i;
+
+        for ( i = 0; i < ARRAY_SIZE(header->bars); i++ )
+        {
+            const struct vpci_bar *bar = &header->bars[i];
+            unsigned long start, end;
+
+            if ( bar->type == VPCI_BAR_EMPTY || bar->type == VPCI_BAR_IO ||
+                 bar->type == VPCI_BAR_MEM64_HI || !bar->size )
+                continue;
+
+            start = PFN_DOWN(bar->addr);
+            end = PFN_DOWN(bar->addr + bar->size - 1);
+
+            iomem_deny_access(d, start, end);
+        }
+    }
+
     devfn = pdev->devfn;
     ret = iommu_call(hd->platform_ops, reassign_device, d, target, devfn,
                      pci_to_dev(pdev));
@@ -1568,6 +1595,40 @@ static int assign_device(struct domain *d, u16 seg, u8 bus, u8 devfn, u32 flag)
     write_lock(&d->pci_lock);
     rc = vpci_assign_device(pdev);
     write_unlock(&d->pci_lock);
+
+    /*
+     * For non-hardware domains, grant iomem access permission for all
+     * memory BARs. Without this, map_range() in vpci will deny the p2m
+     * mapping when the guest enables PCI_COMMAND_MEMORY, because
+     * iomem_access_permitted() checks d->iomem_caps.
+     *
+     * On x86 the toolstack (libxl) does this via
+     * xc_domain_iomem_permission() by reading sysfs. On ARM there is no
+     * such toolstack path for dom0less or direct assignment, so Xen must
+     * do it here.
+     */
+    if ( !rc && !is_hardware_domain(d) && d != dom_io && pdev->vpci )
+    {
+        struct vpci_header *header = &pdev->vpci->header;
+        unsigned int i;
+
+        for ( i = 0; i < ARRAY_SIZE(header->bars); i++ )
+        {
+            const struct vpci_bar *bar = &header->bars[i];
+            unsigned long start, end;
+
+            if ( bar->type == VPCI_BAR_EMPTY || bar->type == VPCI_BAR_IO ||
+                 bar->type == VPCI_BAR_MEM64_HI || !bar->size )
+                continue;
+
+            start = PFN_DOWN(bar->addr);
+            end = PFN_DOWN(bar->addr + bar->size - 1);
+
+            rc = iomem_permit_access(d, start, end);
+            if ( rc )
+                goto done;
+        }
+    }
 
  done:
     if ( rc )
