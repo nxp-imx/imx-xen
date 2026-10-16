@@ -947,7 +947,9 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
         /* Only expose capabilities to the guest that vPCI can handle. */
         unsigned int next, ttl = 48;
         static const unsigned int supported_caps[] = {
+#ifdef CONFIG_HAS_PCI_MSI
             PCI_CAP_ID_MSI,
+#endif
             PCI_CAP_ID_MSIX,
         };
         /*
