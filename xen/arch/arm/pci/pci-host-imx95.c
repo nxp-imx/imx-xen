@@ -75,22 +75,7 @@ static uint32_t __maybe_unused imx95_pcie_readl_app(
     return readl(priv->app_base + reg);
 }
 
-/*
- * LUT management API.
- *
- * These functions manage the RID-to-StreamID look-up table entries.
- * They may be called from the IOMMU (SMMUv3) driver when performing
- * PCI device passthrough to guest domains.
- */
-
-/**
- * imx95_pcie_lut_init - Initialize all LUT entries to invalid.
- * @bridge: PCI host bridge
- *
- * Called once during the first LUT operation. Clears all LUT entries
- * and resets the allocation bitmap.
- */
-int imx95_pcie_lut_init(struct pci_host_bridge *bridge)
+static int imx95_pcie_lut_init(struct pci_host_bridge *bridge)
 {
     struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
     int i;
@@ -99,7 +84,6 @@ int imx95_pcie_lut_init(struct pci_host_bridge *bridge)
         return 0;
     priv->lut_init_done = true;
 
-    /* Invalidate all LUT entries */
     for ( i = 0; i < IMX95_MAX_LUT; i++ )
     {
         imx95_pcie_writel_app(priv, IMX95_PE0_LUT_DATA1, 0);
@@ -109,53 +93,58 @@ int imx95_pcie_lut_init(struct pci_host_bridge *bridge)
 
     bitmap_zero(priv->lut_bitmap, IMX95_MAX_LUT);
 
-    printk("%s: Initialized %d LUT entries\n",
-           bridge->dt_node->full_name, IMX95_MAX_LUT);
-
     return 0;
 }
 
-/**
- * imx95_pcie_lut_alloc - Allocate a free LUT entry.
- * @bridge: PCI host bridge
- *
- * Returns the index of the allocated entry, or -EBUSY if all entries
- * are in use.
- */
-int imx95_pcie_lut_alloc(struct pci_host_bridge *bridge)
+static int imx95_pcie_lut_find_bdf(struct pci_host_bridge *bridge, uint32_t bdf)
+{
+    struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
+    int i;
+
+    for ( i = 0; i < IMX95_MAX_LUT; i++ )
+    {
+        uint32_t d1, d2;
+
+        if ( !test_bit(i, priv->lut_bitmap) )
+            continue;
+
+        imx95_pcie_writel_app(priv, IMX95_PE0_LUT_ACSCTRL,
+                              IMX95_PE0_LUT_RWA | i);
+        d1 = imx95_pcie_readl_app(priv, IMX95_PE0_LUT_DATA1);
+        if ( !(d1 & IMX95_PE0_LUT_VLD) )
+        {
+            clear_bit(i, priv->lut_bitmap);
+            continue;
+        }
+        d2 = imx95_pcie_readl_app(priv, IMX95_PE0_LUT_DATA2);
+        if ( (d2 >> 16) == bdf )
+            return i;
+    }
+
+    return -ENOENT;
+}
+
+static int imx95_pcie_lut_alloc(struct pci_host_bridge *bridge)
 {
     struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
     int idx;
 
     idx = find_first_zero_bit(priv->lut_bitmap, IMX95_MAX_LUT);
-    if ( idx != IMX95_MAX_LUT )
-        set_bit(idx, priv->lut_bitmap);
-    else
-        idx = -EBUSY;
+    if ( idx == IMX95_MAX_LUT )
+        return -EBUSY;
 
+    set_bit(idx, priv->lut_bitmap);
     return idx;
 }
 
-/**
- * imx95_pcie_lut_free - Free a previously allocated LUT entry.
- * @bridge: PCI host bridge
- * @idx: LUT entry index to free
- */
-void imx95_pcie_lut_free(struct pci_host_bridge *bridge, unsigned int idx)
+static void imx95_pcie_lut_free(struct pci_host_bridge *bridge, unsigned int idx)
 {
     struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
 
     clear_bit(idx, priv->lut_bitmap);
 }
 
-/**
- * imx95_pcie_lut_set - Program a LUT entry to map BDF to Stream ID.
- * @bridge: PCI host bridge
- * @idx: LUT entry index
- * @sid: SMMU Stream ID
- * @bdf: PCI Bus/Device/Function (Requester ID)
- */
-void imx95_pcie_lut_set(struct pci_host_bridge *bridge, unsigned int idx,
+static void imx95_pcie_lut_set(struct pci_host_bridge *bridge, unsigned int idx,
                         uint32_t sid, uint32_t bdf)
 {
     struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
@@ -167,25 +156,72 @@ void imx95_pcie_lut_set(struct pci_host_bridge *bridge, unsigned int idx,
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_DATA1, data1);
 
     data2 = FIELD_PREP(IMX95_PE0_LUT_REQID, bdf);
-    data2 |= IMX95_PE0_LUT_MASK;   /* Match all bits of RID */
+    data2 |= IMX95_PE0_LUT_MASK;
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_DATA2, data2);
 
-    /* Commit the entry */
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_ACSCTRL, idx);
 }
 
-/**
- * imx95_pcie_lut_clear - Invalidate a LUT entry.
- * @bridge: PCI host bridge
- * @idx: LUT entry index
- */
-void imx95_pcie_lut_clear(struct pci_host_bridge *bridge, unsigned int idx)
+static void imx95_pcie_lut_clear(struct pci_host_bridge *bridge, unsigned int idx)
 {
     struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
 
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_DATA1, 0);
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_DATA2, 0);
     imx95_pcie_writel_app(priv, IMX95_PE0_LUT_ACSCTRL, idx);
+}
+
+static int imx95_pcie_setup_rid_to_sid(struct pci_host_bridge *bridge,
+                                       uint32_t bdf, uint32_t sid)
+{
+    int idx, ret;
+
+    ret = imx95_pcie_lut_init(bridge);
+    if ( ret )
+        return ret;
+
+    idx = imx95_pcie_lut_find_bdf(bridge, bdf);
+    if ( idx >= 0 )
+    {
+        imx95_pcie_lut_set(bridge, idx, sid, bdf);
+        return 0;
+    }
+
+    idx = imx95_pcie_lut_alloc(bridge);
+    if ( idx < 0 )
+        return idx;
+
+    imx95_pcie_lut_set(bridge, idx, sid, bdf);
+
+    return 0;
+}
+
+static int imx95_pcie_remove_rid_to_sid(struct pci_host_bridge *bridge,
+                                        uint32_t bdf)
+{
+    struct imx95_pcie_priv *priv = dw_pcie_get_priv(bridge);
+    int i;
+
+    for ( i = 0; i < IMX95_MAX_LUT; i++ )
+    {
+        uint32_t d1, d2;
+
+        imx95_pcie_writel_app(priv, IMX95_PE0_LUT_ACSCTRL,
+                              IMX95_PE0_LUT_RWA | i);
+        d1 = imx95_pcie_readl_app(priv, IMX95_PE0_LUT_DATA1);
+        if ( !(d1 & IMX95_PE0_LUT_VLD) )
+            continue;
+
+        d2 = imx95_pcie_readl_app(priv, IMX95_PE0_LUT_DATA2);
+        if ( (d2 >> 16) == bdf )
+        {
+            imx95_pcie_lut_clear(bridge, i);
+            imx95_pcie_lut_free(bridge, i);
+            return 0;
+        }
+    }
+
+    return -ENOENT;
 }
 
 /*
@@ -206,7 +242,6 @@ static int __init imx95_child_cfg_reg_index(struct dt_device_node *np)
     return dt_property_match_string(np, "reg-names", "config");
 }
 
-/* ECAM ops for root port's own config space (via DBI) */
 const struct pci_ecam_ops imx95_pcie_ops = {
     .bus_shift  = 20,
     .cfg_reg_index = imx95_cfg_reg_index,
@@ -219,7 +254,6 @@ const struct pci_ecam_ops imx95_pcie_ops = {
     }
 };
 
-/* ECAM ops for child devices' config space (via iATU) */
 const struct pci_ecam_ops imx95_pcie_child_ops = {
     .bus_shift  = 20,
     .cfg_reg_index = imx95_child_cfg_reg_index,
@@ -257,7 +291,6 @@ static int __init pci_host_imx95_probe(struct dt_device_node *dev,
         goto err;
     }
 
-    /* Map the App register space (LUT, LTSSM control, etc.) */
     app_idx = dt_property_match_string(dev, "reg-names", "app");
     if ( app_idx < 0 )
     {
@@ -284,6 +317,9 @@ static int __init pci_host_imx95_probe(struct dt_device_node *dev,
 
     dw_pcie_set_priv(bridge, priv);
     dw_pcie_set_version(bridge, IMX95_DWC_VERSION);
+
+    bridge->setup_rid_to_sid = imx95_pcie_setup_rid_to_sid;
+    bridge->remove_rid_to_sid = imx95_pcie_remove_rid_to_sid;
 
     return 0;
 err:
