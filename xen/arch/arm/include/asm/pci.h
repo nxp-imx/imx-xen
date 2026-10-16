@@ -74,6 +74,10 @@ struct pci_host_bridge {
     const struct pci_ops *child_ops;
     uint64_t its_msi_base;
     void *priv;                      /* Private data of the bridge. */
+    int (*setup_rid_to_sid)(struct pci_host_bridge *bridge,
+                            uint32_t bdf, uint32_t sid);
+    int (*remove_rid_to_sid)(struct pci_host_bridge *bridge,
+                             uint32_t bdf);
 };
 
 struct pci_ops {
@@ -140,6 +144,7 @@ int pci_host_iterate_bridges_and_count(struct domain *d,
 int pci_host_bridge_mappings(struct domain *d);
 
 bool pci_check_bar(const struct pci_dev *pdev, mfn_t start, mfn_t end);
+uint64_t pci_bus_addr_to_cpu(const struct pci_dev *pdev, uint64_t bus_addr);
 
 static inline int pci_sanitize_bar_memory(struct rangeset *r)
 { return 0; }

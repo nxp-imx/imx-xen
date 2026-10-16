@@ -27,6 +27,9 @@
 
 #include <asm/event.h>
 #include <asm/p2m.h>
+#ifdef CONFIG_ARM
+#include <asm/pci.h>
+#endif
 
 #define MAPPABLE_BAR(x)                                                 \
     ((x)->type == VPCI_BAR_MEM32 || (x)->type == VPCI_BAR_MEM64_LO ||   \
@@ -532,8 +535,9 @@ static int modify_bars(const struct pci_dev *pdev, uint16_t cmd, bool rom_only)
         if ( !pci_check_bar(pdev, _mfn(start), _mfn(end)) )
         {
             printk(XENLOG_G_WARNING
-                   "%pp: not mapping BAR [%lx, %lx] invalid position\n",
-                   &pdev->sbdf, start, end);
+                   "%pp: not mapping BAR%u [%lx, %lx] invalid position "
+                   "(guest [%lx, %lx])\n",
+                   &pdev->sbdf, i, start, end, start_guest, end_guest);
             continue;
         }
 
@@ -732,6 +736,7 @@ static void cf_check cmd_write(
         cmd |= PCI_COMMAND_MEMORY;
 
     if ( header->bars_mapped != !!(cmd & PCI_COMMAND_MEMORY) )
+    {
         /*
          * Ignore the error. No memory has been added or removed from the p2m
          * (because the actual p2m changes are deferred in defer_map) and the
@@ -739,6 +744,7 @@ static void cf_check cmd_write(
          * hoping the guest will realize and try again.
          */
         modify_bars(pdev, cmd, false);
+    }
     else
         pci_conf_write16(pdev->sbdf, reg, cmd);
 }
@@ -1306,6 +1312,9 @@ int vpci_init_header(struct pci_dev *pdev)
             continue;
         }
 
+#ifdef CONFIG_ARM
+        addr = pci_bus_addr_to_cpu(pdev, addr);
+#endif
         bars[i].addr = addr;
         bars[i].guest_addr = addr;
         bars[i].size = size;

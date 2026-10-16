@@ -454,6 +454,66 @@ int __init pci_host_bridge_mappings(struct domain *d)
 }
 
 /*
+ * PCI host bridge DT ranges format (fixed for PCI bus):
+ *   <phys.hi(1) phys.mid(1) phys.lo(1)>  <parent_addr(pna)>  <size(ns)>
+ *   na=3 (PCI address cells), pna from dt_n_addr_cells(parent), ns=2
+ */
+uint64_t pci_bus_addr_to_cpu(const struct pci_dev *pdev, uint64_t bus_addr)
+{
+    const struct dt_device_node *np;
+    const struct dt_device_node *parent;
+    const __be32 *ranges;
+    unsigned int rlen;
+    int pna, rone;
+    const int na = 3;
+    const int ns = 2;
+
+    np = pci_find_host_bridge_node(pdev);
+    if ( !np )
+        return bus_addr;
+
+    parent = dt_get_parent(np);
+    if ( !parent )
+        return bus_addr;
+
+    pna = dt_n_addr_cells(parent);
+    if ( pna < 1 || pna > 3 )
+        return bus_addr;
+
+    ranges = dt_get_property(np, "ranges", &rlen);
+    if ( !ranges || rlen == 0 )
+        return bus_addr;
+
+    rlen /= 4;
+    rone = na + pna + ns;
+
+    for ( ; rlen >= rone; rlen -= rone, ranges += rone )
+    {
+        uint64_t pci_start, cpu_start, size;
+        uint32_t flags;
+
+        flags = be32_to_cpu(ranges[0]);
+        pci_start = dt_read_number(ranges + 1, na - 1);
+        cpu_start = dt_read_number(ranges + na, pna);
+        size = dt_read_number(ranges + na + pna, ns);
+
+        if ( bus_addr >= pci_start && bus_addr < pci_start + size )
+        {
+            uint64_t cpu_addr = cpu_start + (bus_addr - pci_start);
+
+            printk(XENLOG_G_DEBUG
+                   "PCI: bus addr %#" PRIx64 " -> CPU %#" PRIx64
+                   " (window [%#" PRIx64 "-%#" PRIx64 "] flags %#x)\n",
+                   bus_addr, cpu_addr, pci_start, pci_start + size - 1,
+                   flags);
+            return cpu_addr;
+        }
+    }
+
+    return bus_addr;
+}
+
+/*
  * TODO: BAR addresses and Root Complex window addresses are not guaranteed
  * to be page aligned. We should check for alignment but this is not the
  * right place for alignment check.
