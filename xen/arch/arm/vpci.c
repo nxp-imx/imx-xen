@@ -203,8 +203,7 @@ unsigned int domain_vpci_get_num_mmio_handlers(struct domain *d)
      * and MSI-X tables per each PCI device being passed through.
      * Maximum number of emulated virtual devices is VPCI_MAX_VIRT_DEV.
      */
-    if ( IS_ENABLED(CONFIG_HAS_PCI_MSI) )
-        count += VPCI_MAX_VIRT_DEV;
+    count += VPCI_MAX_VIRT_DEV;
 
     return count;
 }

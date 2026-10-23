@@ -31,6 +31,89 @@
 #include <asm/pci.h>
 #endif
 
+#ifdef CONFIG_ARM
+static uint32_t pci_cfg_read32(const struct pci_dev *pdev, unsigned int reg)
+{
+    if ( pdev->cfg_cache_valid && reg < PCI_CFG_SPACE_SIZE )
+        return pdev->cfg_cache[reg / 4];
+    return pci_conf_read32(pdev->sbdf, reg);
+}
+
+static uint16_t pci_cfg_read16(const struct pci_dev *pdev, unsigned int reg)
+{
+    if ( pdev->cfg_cache_valid && reg < PCI_CFG_SPACE_SIZE )
+    {
+        uint32_t val = pdev->cfg_cache[reg / 4];
+        return (val >> ((reg & 2) * 8)) & 0xffff;
+    }
+    return pci_conf_read16(pdev->sbdf, reg);
+}
+
+static uint8_t pci_cfg_read8(const struct pci_dev *pdev, unsigned int reg)
+{
+    if ( pdev->cfg_cache_valid && reg < PCI_CFG_SPACE_SIZE )
+    {
+        uint32_t val = pdev->cfg_cache[reg / 4];
+        return (val >> ((reg & 3) * 8)) & 0xff;
+    }
+    return pci_conf_read8(pdev->sbdf, reg);
+}
+#else
+static uint32_t pci_cfg_read32(const struct pci_dev *pdev, unsigned int reg)
+{
+    return pci_conf_read32(pdev->sbdf, reg);
+}
+
+static uint16_t pci_cfg_read16(const struct pci_dev *pdev, unsigned int reg)
+{
+    return pci_conf_read16(pdev->sbdf, reg);
+}
+
+static uint8_t pci_cfg_read8(const struct pci_dev *pdev, unsigned int reg)
+{
+    return pci_conf_read8(pdev->sbdf, reg);
+}
+#endif
+
+/*
+ * Walk the PCI capability linked list using cached config space data.
+ * This avoids iATU races on platforms where Xen and dom0 share the same
+ * config space access window (e.g., i.MX95 DesignWare PCIe).
+ */
+static unsigned int pci_cfg_find_next_cap_ttl(const struct pci_dev *pdev,
+                                              unsigned int pos,
+                                              const unsigned int caps[],
+                                              unsigned int n,
+                                              unsigned int *ttl)
+{
+    while ( (*ttl)-- )
+    {
+        unsigned int id, i;
+
+        pos = pci_cfg_read8(pdev, pos);
+        if ( pos < 0x40 )
+            break;
+
+        id = pci_cfg_read8(pdev, (pos & ~3) + PCI_CAP_LIST_ID);
+
+        if ( id == 0xff )
+            break;
+
+        if ( !n )
+            return pos;
+
+        for ( i = 0; i < n; i++ )
+        {
+            if ( id == caps[i] )
+                return pos;
+        }
+
+        pos = (pos & ~3) + PCI_CAP_LIST_NEXT;
+    }
+
+    return 0;
+}
+
 #define MAPPABLE_BAR(x)                                                 \
     ((x)->type == VPCI_BAR_MEM32 || (x)->type == VPCI_BAR_MEM64_LO ||   \
      (x)->type == VPCI_BAR_ROM)
@@ -948,14 +1031,12 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
     bool mask_cap_list = false;
     bool is_hwdom = is_hardware_domain(pdev->domain);
 
-    if ( pci_conf_read16(pdev->sbdf, PCI_STATUS) & PCI_STATUS_CAP_LIST )
+    if ( pci_cfg_read16(pdev, PCI_STATUS) & PCI_STATUS_CAP_LIST )
     {
         /* Only expose capabilities to the guest that vPCI can handle. */
         unsigned int next, ttl = 48;
         static const unsigned int supported_caps[] = {
-#ifdef CONFIG_HAS_PCI_MSI
             PCI_CAP_ID_MSI,
-#endif
             PCI_CAP_ID_MSIX,
         };
         /*
@@ -965,8 +1046,8 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
          */
         const unsigned int n = is_hwdom ? 0 : ARRAY_SIZE(supported_caps);
 
-        next = pci_find_next_cap_ttl(pdev->sbdf, PCI_CAPABILITY_LIST,
-                                     supported_caps, n, &ttl);
+        next = pci_cfg_find_next_cap_ttl(pdev, PCI_CAPABILITY_LIST,
+                                        supported_caps, n, &ttl);
 
         rc = vpci_add_register(pdev->vpci, vpci_read_val,
                                is_hwdom ? vpci_hw_write8 : NULL,
@@ -989,14 +1070,14 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
         {
             unsigned int pos = next;
 
-            next = pci_find_next_cap_ttl(pdev->sbdf,
-                                         pos + PCI_CAP_LIST_NEXT,
-                                         supported_caps, n, &ttl);
+            next = pci_cfg_find_next_cap_ttl(pdev,
+                                            pos + PCI_CAP_LIST_NEXT,
+                                            supported_caps, n, &ttl);
 
             if ( !is_hwdom )
             {
-                uint8_t cap_id = pci_conf_read8(pdev->sbdf,
-                                                pos + PCI_CAP_LIST_ID);
+                uint8_t cap_id = pci_cfg_read8(pdev,
+                                               pos + PCI_CAP_LIST_ID);
 
                 rc = vpci_add_register(pdev->vpci, vpci_hw_read8, NULL,
                                        pos + PCI_CAP_LIST_ID, 1, NULL);
@@ -1005,9 +1086,9 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
 
                 if ( cap_id == PCI_CAP_ID_MSIX )
                 {
-                    uint32_t table = pci_conf_read32(pdev->sbdf,
+                    uint32_t table = pci_cfg_read32(pdev,
                                                      pos + PCI_MSIX_TABLE);
-                    uint32_t pba = pci_conf_read32(pdev->sbdf,
+                    uint32_t pba = pci_cfg_read32(pdev,
                                                    pos + PCI_MSIX_PBA);
 
                     rc = vpci_add_register(pdev->vpci,
@@ -1027,6 +1108,81 @@ static int vpci_init_capability_list(struct pci_dev *pdev)
                                            (void *)(uintptr_t)pba);
                     if ( rc )
                         return rc;
+                }
+                else if ( cap_id == PCI_CAP_ID_MSI )
+                {
+                    uint16_t flags = pci_cfg_read16(pdev,
+                                                     pos + PCI_MSI_FLAGS);
+                    bool is_64bit = flags & PCI_MSI_FLAGS_64BIT;
+                    bool has_mask = flags & PCI_MSI_FLAGS_MASKBIT;
+
+                    rc = vpci_add_register(pdev->vpci,
+                                           vpci_hw_read16, vpci_hw_write16,
+                                           pos + PCI_MSI_FLAGS, 2, NULL);
+                    if ( rc )
+                        return rc;
+
+                    rc = vpci_add_register(pdev->vpci,
+                                           vpci_hw_read32, vpci_hw_write32,
+                                           pos + PCI_MSI_ADDRESS_LO, 4, NULL);
+                    if ( rc )
+                        return rc;
+
+                    if ( is_64bit )
+                    {
+                        rc = vpci_add_register(pdev->vpci,
+                                               vpci_hw_read32, vpci_hw_write32,
+                                               pos + PCI_MSI_ADDRESS_HI, 4,
+                                               NULL);
+                        if ( rc )
+                            return rc;
+
+                        rc = vpci_add_register(pdev->vpci,
+                                               vpci_hw_read16, vpci_hw_write16,
+                                               pos + PCI_MSI_DATA_64, 2, NULL);
+                        if ( rc )
+                            return rc;
+
+                        if ( has_mask )
+                        {
+                            rc = vpci_add_register(pdev->vpci,
+                                                   vpci_hw_read32,
+                                                   vpci_hw_write32,
+                                                   pos + 16, 4, NULL);
+                            if ( rc )
+                                return rc;
+
+                            rc = vpci_add_register(pdev->vpci,
+                                                   vpci_hw_read32, NULL,
+                                                   pos + 20, 4, NULL);
+                            if ( rc )
+                                return rc;
+                        }
+                    }
+                    else
+                    {
+                        rc = vpci_add_register(pdev->vpci,
+                                               vpci_hw_read16, vpci_hw_write16,
+                                               pos + PCI_MSI_DATA_32, 2, NULL);
+                        if ( rc )
+                            return rc;
+
+                        if ( has_mask )
+                        {
+                            rc = vpci_add_register(pdev->vpci,
+                                                   vpci_hw_read32,
+                                                   vpci_hw_write32,
+                                                   pos + 12, 4, NULL);
+                            if ( rc )
+                                return rc;
+
+                            rc = vpci_add_register(pdev->vpci,
+                                                   vpci_hw_read32, NULL,
+                                                   pos + 16, 4, NULL);
+                            if ( rc )
+                                return rc;
+                        }
+                    }
                 }
             }
 
@@ -1066,7 +1222,7 @@ static int vpci_init_ext_capability_list(const struct pci_dev *pdev)
 
     do
     {
-        uint32_t header = pci_conf_read32(pdev->sbdf, pos);
+        uint32_t header = pci_cfg_read32(pdev, pos);
         int rc;
 
         if ( header == 0xffffffffU )
@@ -1111,7 +1267,7 @@ int vpci_init_header(struct pci_dev *pdev)
 
     ASSERT(rw_is_write_locked(&pdev->domain->pci_lock));
 
-    hdr_type = pci_conf_read8(pdev->sbdf, PCI_HEADER_TYPE) & 0x7f;
+    hdr_type = pci_cfg_read8(pdev, PCI_HEADER_TYPE) & 0x7f;
     switch ( hdr_type )
     {
     case PCI_HEADER_TYPE_NORMAL:
@@ -1172,7 +1328,7 @@ int vpci_init_header(struct pci_dev *pdev)
                 val = vendor | ((uint32_t)vf_did << 16);
             }
             else
-                val = pci_conf_read32(pdev->sbdf, ro_regs[r]);
+                val = pci_cfg_read32(pdev, ro_regs[r]);
 
             rc = vpci_add_register(pdev->vpci, vpci_read_val, NULL,
                                    ro_regs[r], 4, (void *)(uintptr_t)val);
@@ -1212,7 +1368,7 @@ int vpci_init_header(struct pci_dev *pdev)
     if ( pdev->ignore_bars )
         return 0;
 
-    cmd = pci_conf_read16(pdev->sbdf, PCI_COMMAND);
+    cmd = pci_cfg_read16(pdev, PCI_COMMAND);
 
     /*
      * For DomUs, clear PCI_COMMAND_{MASTER,MEMORY,IO} and other
@@ -1250,7 +1406,7 @@ int vpci_init_header(struct pci_dev *pdev)
             continue;
         }
 
-        val = pci_conf_read32(pdev->sbdf, reg);
+        val = pci_cfg_read32(pdev, reg);
         if ( (val & PCI_BASE_ADDRESS_SPACE) == PCI_BASE_ADDRESS_SPACE_IO )
         {
             bars[i].type = VPCI_BAR_IO;
@@ -1341,7 +1497,7 @@ int vpci_init_header(struct pci_dev *pdev)
         rom->size = size;
         rom->addr = addr;
         rom->guest_addr = addr;
-        header->rom_enabled = pci_conf_read32(pdev->sbdf, rom_reg) &
+        header->rom_enabled = pci_cfg_read32(pdev, rom_reg) &
                               PCI_ROM_ADDRESS_ENABLE;
 
         rc = vpci_add_register(pdev->vpci, vpci_hw_read32, rom_write, rom_reg,
