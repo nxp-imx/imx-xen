@@ -1229,10 +1229,6 @@ static int arm_smmu_domain_finalise_s2(struct arm_smmu_domain *smmu_domain,
 			  FIELD_PREP(STRTAB_STE_2_VTCR_S2TG, vtcr->tg) |
 			  FIELD_PREP(STRTAB_STE_2_VTCR_S2PS, vtcr->ps);
 
-	printk(XENLOG_DEBUG
-		   "SMMUv3: d%u: vmid 0x%x vtcr 0x%"PRIpaddr" p2maddr 0x%"PRIpaddr"\n",
-		   smmu_domain->d->domain_id, cfg->vmid, cfg->vtcr, cfg->vttbr);
-
 	return 0;
 }
 
@@ -1513,7 +1509,7 @@ static int arm_smmu_add_device(u8 devfn, struct device *dev)
 	{
 		struct pci_dev *pdev = dev_to_pci(dev);
 		int ret;
-				
+
 		/* Ignore calls for phantom functions */
 		if ( devfn != pdev->devfn )
 			return 0;
@@ -1594,6 +1590,7 @@ static int arm_smmu_add_device(u8 devfn, struct device *dev)
 		struct pci_host_bridge *bridge;
 
 		bridge = pci_find_host_bridge(pdev->seg, pdev->bus);
+
 		if ( bridge && bridge->setup_rid_to_sid && fwspec->num_ids > 0 )
 		{
 			ret = bridge->setup_rid_to_sid(bridge, pdev->sbdf.bdf,

@@ -739,7 +739,12 @@ static int its_handle_mapd(struct virt_its *its, uint64_t *cmdptr)
                                      its->doorbell_address, guest_devid,
                                      BIT(size, UL), valid);
     if ( ret && valid )
+    {
+        printk(XENLOG_ERR
+               "vITS: MAPD %pd gicv3_its_map_guest_device failed: %d\n",
+               its->d, ret);
         return ret;
+    }
 
     if ( !is_hardware_domain(its->d) && valid &&
          is_iommu_enabled(its->d) )
@@ -825,7 +830,13 @@ static int its_handle_mapti(struct virt_its *its, uint64_t *cmdptr)
     pirq = gicv3_assign_guest_event(its->d, its->doorbell_address,
                                     devid, eventid, intid);
     if ( !pirq )
+    {
+        printk(XENLOG_ERR
+               "vITS: MAPTI %pd gicv3_assign_guest_event failed"
+               " devid=%#x eventid=%#x intid=%#x\n",
+               its->d, devid, eventid, intid);
         goto out_remove_mapping;
+    }
 
     vgic_init_pending_irq(pirq, intid);
 
@@ -1062,10 +1073,6 @@ static int vgic_v3_its_mmio_read(struct vcpu *v, mmio_info_t *info,
 {
     struct virt_its *its = priv;
     uint64_t reg;
-
-    printk(XENLOG_G_DEBUG
-           "%pv: vGITS: read offset %#04lx size %u\n",
-           v, (unsigned long)info->gpa & 0xffff, info->dabt.size);
 
     switch ( info->gpa & 0xffff )
     {
