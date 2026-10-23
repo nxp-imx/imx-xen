@@ -41,6 +41,35 @@ extern const vpci_capability_t __end_vpci_array[];
 #define NUM_VPCI_INIT (__end_vpci_array - __start_vpci_array)
 
 #ifdef CONFIG_HAS_VPCI_GUEST_SUPPORT
+/*
+ * Find a sibling function of the same physical device that has already been
+ * assigned a virtual slot.  Returns the virtual dev (slot) number, or ~0 if
+ * no sibling has been assigned yet.
+ */
+static unsigned int find_sibling_vdev(const struct domain *d,
+                                      const struct pci_dev *pdev)
+{
+    const struct pci_dev *sib;
+
+    ASSERT(rw_is_locked(&d->pci_lock));
+
+    for_each_pdev ( d, sib )
+    {
+        if ( sib == pdev )
+            continue;
+
+        /* Same physical device, different function. */
+        if ( sib->sbdf.seg  == pdev->sbdf.seg &&
+             sib->sbdf.bus  == pdev->sbdf.bus &&
+             sib->sbdf.dev  == pdev->sbdf.dev &&
+             sib->vpci &&
+             sib->vpci->guest_sbdf.sbdf != ~0U )
+            return sib->vpci->guest_sbdf.dev;
+    }
+
+    return ~0U;
+}
+
 static int assign_virtual_sbdf(struct pci_dev *pdev)
 {
     struct domain *d = pdev->domain;
@@ -52,15 +81,17 @@ static int assign_virtual_sbdf(struct pci_dev *pdev)
         return 0;
 
     /*
-     * Each PCI bus supports 32 devices/slots at max or up to 256 when
-     * there are multi-function ones which are not yet supported.
+     * For multi-function devices, all functions share the same virtual
+     * slot, preserving their physical function numbers.
      */
-    if ( pdev->sbdf.fn )
+    new_dev_number = find_sibling_vdev(d, pdev);
+    if ( new_dev_number != ~0U )
     {
-        gdprintk(XENLOG_ERR, "%pp: only function 0 passthrough supported\n",
-                 &pdev->sbdf);
-        return -EOPNOTSUPP;
+        pdev->vpci->guest_sbdf = PCI_SBDF(0, 0, new_dev_number,
+                                           pdev->sbdf.fn);
+        return 0;
     }
+
     new_dev_number = find_first_zero_bit(d->vpci_dev_assigned_map,
                                          VPCI_MAX_VIRT_DEV);
     if ( new_dev_number == VPCI_MAX_VIRT_DEV )
@@ -73,10 +104,8 @@ static int assign_virtual_sbdf(struct pci_dev *pdev)
      *  - we emulate a single host bridge for the guest, e.g. segment 0
      *  - with bus 0 the virtual devices are seen as embedded
      *    endpoints behind the root complex
-     *
-     * TODO: add support for multi-function devices.
      */
-    pdev->vpci->guest_sbdf = PCI_SBDF(0, 0, new_dev_number, 0);
+    pdev->vpci->guest_sbdf = PCI_SBDF(0, 0, new_dev_number, pdev->sbdf.fn);
 
     return 0;
 }
@@ -316,9 +345,28 @@ void vpci_deassign_device(struct pci_dev *pdev)
         return;
 
 #ifdef CONFIG_HAS_VPCI_GUEST_SUPPORT
-    if ( pdev->vpci->guest_sbdf.sbdf != ~0 )
-        __clear_bit(pdev->vpci->guest_sbdf.dev,
-                    &pdev->domain->vpci_dev_assigned_map);
+    if ( pdev->vpci->guest_sbdf.sbdf != ~0U )
+    {
+        unsigned int vdev = pdev->vpci->guest_sbdf.dev;
+        bool has_sibling = false;
+        const struct pci_dev *sib;
+
+        for_each_pdev ( pdev->domain, sib )
+        {
+            if ( sib == pdev )
+                continue;
+            if ( sib->vpci &&
+                 sib->vpci->guest_sbdf.sbdf != ~0U &&
+                 sib->vpci->guest_sbdf.dev == vdev )
+            {
+                has_sibling = true;
+                break;
+            }
+        }
+
+        if ( !has_sibling )
+            __clear_bit(vdev, &pdev->domain->vpci_dev_assigned_map);
+    }
 #endif
 
     for ( i = 0; i < NUM_VPCI_INIT; i++ )
@@ -511,6 +559,12 @@ void cf_check vpci_hw_write16(
     const struct pci_dev *pdev, unsigned int reg, uint32_t val, void *data)
 {
     pci_conf_write16(pdev->sbdf, reg, val);
+}
+
+void cf_check vpci_hw_write32(
+    const struct pci_dev *pdev, unsigned int reg, uint32_t val, void *data)
+{
+    pci_conf_write32(pdev->sbdf, reg, val);
 }
 
 int vpci_add_register_mask(struct vpci *vpci, vpci_read_t *read_handler,
