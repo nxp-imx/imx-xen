@@ -174,6 +174,9 @@ static int dw_pcie_prog_outbound_atu_unroll(struct pci_host_bridge *pci,
     uint32_t retries, val;
     uint64_t limit_addr = cpu_addr + size - 1;
 
+    /* Disable region before reprogramming to ensure new settings take effect */
+    dw_pcie_writel_ob_unroll(pci, index, PCIE_ATU_UNR_REGION_CTRL2, 0);
+
     dw_pcie_writel_ob_unroll(pci, index, PCIE_ATU_UNR_LOWER_BASE,
                              lower_32_bits(cpu_addr));
     dw_pcie_writel_ob_unroll(pci, index, PCIE_ATU_UNR_UPPER_BASE,
@@ -287,6 +290,13 @@ void __iomem *dw_pcie_child_map_bus(struct pci_host_bridge *bridge,
     if ( ret )
         return 0;
 
+    /*
+     * Readback from the config window to flush any outstanding writes
+     * and ensure the iATU target address change is visible on the
+     * PCIe fabric before the caller performs the actual config read.
+     */
+    readl(bridge->child_cfg->win);
+
     return bridge->child_cfg->win + where;
 }
 
@@ -294,6 +304,7 @@ int dw_pcie_child_config_read(struct pci_host_bridge *bridge, pci_sbdf_t sbdf,
                               uint32_t reg, uint32_t len, uint32_t *value)
 {
     struct dw_pcie_priv *priv = bridge->priv;
+    unsigned long flags;
     int ret;
 
     /*
@@ -309,12 +320,16 @@ int dw_pcie_child_config_read(struct pci_host_bridge *bridge, pci_sbdf_t sbdf,
         priv->iatu_unroll_initilized = true;
     }
 
+    spin_lock_irqsave(&priv->cfg_lock, flags);
+
     ret = pci_generic_config_read(bridge, sbdf, reg, len, value);
     if ( !ret && (priv->num_viewport <= 2) )
         ret = dw_pcie_prog_outbound_atu(bridge, PCIE_ATU_REGION_INDEX1,
                                         PCIE_ATU_TYPE_IO,
                                         bridge->child_cfg->phys_addr, 0,
                                         bridge->child_cfg->size);
+
+    spin_unlock_irqrestore(&priv->cfg_lock, flags);
 
     return ret;
 }
@@ -323,7 +338,10 @@ int dw_pcie_child_config_write(struct pci_host_bridge *bridge, pci_sbdf_t sbdf,
                                uint32_t reg, uint32_t len, uint32_t value)
 {
     struct dw_pcie_priv *priv = bridge->priv;
+    unsigned long flags;
     int ret;
+
+    spin_lock_irqsave(&priv->cfg_lock, flags);
 
     ret = pci_generic_config_write(bridge, sbdf, reg, len, value);
     if ( !ret && (priv->num_viewport <= 2) )
@@ -331,6 +349,9 @@ int dw_pcie_child_config_write(struct pci_host_bridge *bridge, pci_sbdf_t sbdf,
                                         PCIE_ATU_TYPE_IO,
                                         bridge->child_cfg->phys_addr, 0,
                                         bridge->child_cfg->size);
+
+    spin_unlock_irqrestore(&priv->cfg_lock, flags);
+
     return ret;
 }
 
@@ -368,6 +389,7 @@ dw_pcie_host_probe(struct dt_device_node *dev, const void *data,
         return ERR_PTR(-ENOMEM);
 
     bridge->priv = priv;
+    spin_lock_init(&priv->cfg_lock);
 
     atu_idx = dt_property_match_string(dev, "reg-names", "atu");
     if ( atu_idx < 0 )

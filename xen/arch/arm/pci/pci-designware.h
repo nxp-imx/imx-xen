@@ -8,6 +8,7 @@
 
 #include <xen/pci.h>
 #include <xen/init.h>
+#include <xen/spinlock.h>
 
 #ifndef __PCI_DESIGNWARE_H__
 #define __PCI_DESIGNWARE_H__
@@ -67,6 +68,7 @@ struct dw_pcie_priv {
     void __iomem *atu_base;
     unsigned int version;
     void *priv;
+    spinlock_t cfg_lock;
 };
 
 void *dw_pcie_get_priv(struct pci_host_bridge *bridge);
