@@ -175,6 +175,11 @@ struct pci_dev {
 
     /* Data for vPCI. */
     struct vpci *vpci;
+
+#ifdef CONFIG_ARM
+    uint32_t cfg_cache[PCI_CFG_SPACE_SIZE / 4];
+    bool cfg_cache_valid;
+#endif
 };
 
 #define for_each_pdev(domain, pdev) \

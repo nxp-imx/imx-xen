@@ -768,6 +768,17 @@ int pci_add_device(u16 seg, u8 bus, u8 devfn,
 
     check_pdev(pdev);
 
+#ifdef CONFIG_ARM
+    if ( !pdev->cfg_cache_valid )
+    {
+        unsigned int reg;
+
+        for ( reg = 0; reg < PCI_CFG_SPACE_SIZE; reg += 4 )
+            pdev->cfg_cache[reg / 4] = pci_conf_read32(pdev->sbdf, reg);
+        pdev->cfg_cache_valid = true;
+    }
+#endif
+
     ret = 0;
     if ( !pdev->domain )
     {
